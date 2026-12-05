@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Booster Intel">
+<title>Booster Intel</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#0a0a0a; --surface:#121212; --card:#181818; --card2:#1f1f1f; --line:#2a2722;
+  --gold:#d4af37; --gold2:#f3d36b; --goldDim:#8a7426; --text:#f5f1e6; --muted:#9b9587;
+  --win:#d4af37; --loss:#c2554a; --tie:#8f8f8f;
+  --common:#9aa0a6; --rare:#f5c242; --epic:#b04dff; --unknown:#5a5a5a;
+  --legend:linear-gradient(135deg,#ffb3c7,#ffe29a,#b5f5c8,#a9d8ff,#d7b8ff);
+  --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px}
+body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:20;background:rgba(10,10,10,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+header .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(145deg,var(--gold2),var(--gold));color:#0a0a0a;font-weight:900;display:grid;place-items:center;font-size:17px;box-shadow:0 0 14px rgba(212,175,55,.35)}
+header h1{margin:0;font-size:17px;letter-spacing:.18em;text-transform:uppercase;font-weight:800}
+header h1 span{color:var(--gold)}
+main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
+.view{display:none}.view.active{display:block}
+h2{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin:22px 2px 10px;font-weight:800}
+h2:first-child{margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card.gold{border-color:var(--goldDim);background:linear-gradient(160deg,#1d1a10,#141414 60%)}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+label.lbl{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 6px 2px;font-weight:700}
+input,textarea,select{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;font-family:inherit;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--gold)}
+textarea{min-height:64px;resize:vertical}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;background:none;border:0;color:var(--muted);padding:10px 6px;border-radius:9px;font-weight:700;font-size:14px;font-family:inherit}
+.seg button.on{background:linear-gradient(145deg,var(--gold2),var(--gold));color:#0a0a0a}
+.seg.small button{padding:7px 4px;font-size:12.5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer;width:100%}
+.btn.primary{background:linear-gradient(145deg,var(--gold2),var(--gold));color:#0a0a0a;border:0;box-shadow:0 4px 18px rgba(212,175,55,.25)}
+.btn.ghost{background:none}
+.btn.danger{color:var(--loss);border-color:#4a2420}
+.btn.sm{padding:8px 10px;font-size:13px;width:auto}
+.btn:disabled{opacity:.5}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 2px}
+.toggle .t{font-weight:600}
+.toggle .s{font-size:12px;color:var(--muted);margin-top:2px}
+.sw{position:relative;width:50px;height:30px;flex:0 0 50px}
+.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;background:#333;border-radius:30px;transition:.2s}
+.sw span:before{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;background:#ddd;border-radius:50%;transition:.2s}
+.sw input:checked+span{background:var(--gold)}
+.sw input:checked+span:before{transform:translateX(20px);background:#0a0a0a}
+/* booster slots + chips */
+.slot{min-height:74px;border-radius:12px;border:1.5px dashed #3a362c;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 6px;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;position:relative;line-height:1.2}
+.slot.filled{border-style:solid;color:var(--text);background:var(--card2)}
+.slot .rar{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;margin-top:5px;font-weight:800}
+.r-common{border-color:var(--common)!important}.r-common .rar,.tc-common{color:var(--common)}
+.r-rare{border-color:var(--rare)!important}.r-rare .rar,.tc-rare{color:var(--rare)}
+.r-epic{border-color:var(--epic)!important;box-shadow:0 0 10px rgba(176,77,255,.25)}.r-epic .rar,.tc-epic{color:#c98bff}
+.r-legendary{border-color:transparent!important;background:linear-gradient(var(--card2),var(--card2)) padding-box,var(--legend) border-box!important;border-style:solid!important}
+.r-legendary .rar,.tc-legendary{background:var(--legend);-webkit-background-clip:text;background-clip:text;color:transparent}
+.r-unknown{border-color:var(--unknown)!important}.r-unknown .rar,.tc-unknown{color:var(--muted)}
+.usedchk{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;font-size:12px;color:var(--muted);font-weight:600}
+.usedchk input{width:18px;height:18px;accent-color:var(--gold)}
+.chip{display:inline-flex;align-items:center;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1.5px solid var(--unknown);background:var(--card2);margin:2px 3px 2px 0;white-space:nowrap}
+.chip.benched{opacity:.45;text-decoration:line-through}
+.chips{display:flex;flex-wrap:wrap;align-items:center}
+.vs{font-size:11px;color:var(--gold);font-weight:900;letter-spacing:.15em;margin:4px 0}
+/* stats */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.kpi .v{font-size:26px;font-weight:900;color:var(--gold2);letter-spacing:-.01em}
+.kpi .k{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-top:2px}
+.kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
+.stat{padding:11px 0;border-bottom:1px solid var(--line)}
+.stat:last-child{border-bottom:0}
+.stat .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.stat .rec{font-weight:800;white-space:nowrap;text-align:right;font-size:14px}
+.stat .rec small{display:block;color:var(--muted);font-weight:600;font-size:11.5px}
+.bar{height:6px;background:#2a2a2a;border-radius:6px;margin-top:8px;overflow:hidden;display:flex}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.bar b{display:block;height:100%;background:var(--loss)}
+.pct{font-size:18px;font-weight:900}
+.good{color:var(--gold2)}.bad{color:var(--loss)}.meh{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:18px 8px;font-size:14px}
+.note{font-size:12.5px;color:var(--muted);line-height:1.45}
+.mu{border-left:2px solid var(--goldDim);padding-left:10px;margin:8px 0 2px}
+/* history */
+.match{cursor:pointer}
+.match .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.badge{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:3px 7px;border-radius:6px;background:#262626;color:var(--muted);margin-right:4px}
+.badge.w{background:var(--gold);color:#0a0a0a}.badge.l{background:var(--loss);color:#fff}.badge.t{background:#555;color:#fff}
+.badge.q{background:#3a1f1b;color:#ff9b8f}.badge.b{background:#1b2a3a;color:#8fc7ff}.badge.tn{background:#2b2410;color:var(--gold2)}
+.score{font-size:20px;font-weight:900}
+.margin{font-size:12.5px;color:var(--muted);margin-top:6px}
+/* nav */
+nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:rgba(12,12,12,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:#77736a;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:5px 0;font-family:inherit}
+nav button .i{font-size:20px;line-height:1;filter:grayscale(1) brightness(.8)}
+nav button.on{color:var(--gold)}
+nav button.on .i{filter:none}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:50;display:none}
+.scrim.open{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:#111;border-top:1px solid var(--goldDim);border-radius:20px 20px 0 0;max-height:86vh;display:none;flex-direction:column;max-width:720px;margin:0 auto}
+.sheet.open{display:flex}
+.sheet .sh{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.sheet .sh .grab{width:40px;height:4px;background:#444;border-radius:4px;margin:0 auto 12px}
+.sheet .sh h3{margin:0 0 10px;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.sheet .sb{overflow:auto;padding:10px 16px calc(16px + env(safe-area-inset-bottom))}
+.pick{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;border:1.5px solid var(--unknown);background:var(--card2);margin-bottom:8px;cursor:pointer}
+.pick .n{font-weight:700}
+.pick .d{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.35}
+.pick .rar{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;white-space:nowrap;margin-left:10px}
+.toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:calc(92px + env(safe-area-inset-bottom));background:#1c1a12;border:1px solid var(--gold);color:var(--text);padding:12px 16px;border-radius:14px;z-index:60;opacity:0;transition:.25s;max-width:90vw;text-align:center;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.6);pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.busy{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:70;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:var(--gold2);font-weight:700}
+.busy.open{display:flex}
+.spin{width:44px;height:44px;border:4px solid #333;border-top-color:var(--gold);border-radius:50%;animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.filterbar{position:sticky;top:calc(54px + env(safe-area-inset-top));z-index:10;background:var(--bg);padding:6px 0 10px;display:grid;gap:6px}
+.mt{margin-top:12px}.mt6{margin-top:6px}
+.hide{display:none!important}
+.preview{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.preview img{height:70px;border-radius:8px;border:1px solid var(--line)}
+a{color:var(--gold2)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">W</div>
+  <h1>Booster <span>Intel</span></h1>
+</header>
+
+<main>
+<!-- ============ LOG ============ -->
+<section class="view active" id="v-log">
+  <div class="card gold">
+    <div class="row" style="gap:8px">
+      <button class="btn primary" id="btnShot">📸 Read screenshots</button>
+      <button class="btn" id="btnSame" style="flex:0 0 auto;width:auto">⚡ Same loadout</button>
+    </div>
+    <input type="file" id="shotInput" accept="image/*" multiple class="hide">
+    <div class="note mt6" id="shotNote">Snap the end screen (or any screen showing boosters, names and scores). Gemini fills in the form, then you check it.</div>
+    <div class="preview" id="shotPreview"></div>
+  </div>
+
+  <div id="editBanner" class="card hide" style="border-color:var(--gold)">
+    <div class="row"><div><b class="good">Editing a saved match</b></div><button class="btn sm ghost" id="btnCancelEdit" style="flex:0 0 auto">Cancel</button></div>
+  </div>
+
+  <h2>Match type</h2>
+  <div class="seg" id="segMode">
+    <button data-v="regular">Regular</button>
+    <button data-v="tournament">🏆 Tournament</button>
+  </div>
+  <div class="card mt">
+    <div class="toggle">
+      <div><div class="t">🤖 Bot sub</div><div class="s">No one in queue, so the game gave you an AI wearing a real profile</div></div>
+      <label class="sw"><input type="checkbox" id="fBot"><span></span></label>
+    </div>
+  </div>
+
+  <h2>My loadout</h2>
+  <div class="grid3" id="mySlots"></div>
+  <div class="card mt">
+    <div class="toggle">
+      <div><div class="t">Track which ones I used</div><div class="s">Optional. If it's off, all 3 count as used. A booster you brought but never used counts against it.</div></div>
+      <label class="sw"><input type="checkbox" id="fTrackUsed"><span></span></label>
+    </div>
+  </div>
+
+  <h2>Opponent</h2>
+  <div class="grid2">
+    <div><label class="lbl">Username</label><input id="fOppName" placeholder="their name" autocomplete="off" list="oppNames"></div>
+    <div><label class="lbl">Their trophies</label><input id="fOppTrophies" inputmode="numeric" placeholder="e.g. 2450"></div>
+  </div>
+  <datalist id="oppNames"></datalist>
+  <label class="lbl mt">Their boosters (the ones they played)</label>
+  <div class="grid3" id="oppSlots"></div>
+
+  <h2>Score</h2>
+  <div class="grid2">
+    <div><label class="lbl">My score</label><input id="fMyScore" inputmode="numeric" placeholder="—"></div>
+    <div><label class="lbl">Their score</label><input id="fOppScore" inputmode="numeric" placeholder="—"></div>
+  </div>
+  <div class="note mt6">Rage quit and missed the final? Put in the last score you saw, or leave it blank.</div>
+
+  <h2>Rage quit 😤</h2>
+  <div class="seg" id="segQuit">
+    <button data-v="none">Nobody</button>
+    <button data-v="opp">They quit</button>
+    <button data-v="me">I quit</button>
+  </div>
+  <div id="quitRoundWrap" class="mt hide">
+    <label class="lbl">Round they bailed (optional)</label>
+    <div class="seg small" id="segRound">
+      <button data-v="1">R1</button><button data-v="2">R2</button><button data-v="3">R3</button><button data-v="4">R4</button><button data-v="5">R5</button>
+    </div>
+  </div>
+
+  <h2>Result</h2>
+  <div class="seg" id="segResult">
+    <button data-v="win">🏆 Win</button>
+    <button data-v="loss">💀 Loss</button>
+    <button data-v="tie">Tie</button>
+  </div>
+  <div class="note mt6" id="resultHint">Fills in on its own from the score or a rage quit. Tap to change it.</div>
+
+  <h2>Extras</h2>
+  <div class="grid2">
+    <div><label class="lbl">My trophies</label><input id="fMyTrophies" inputmode="numeric" placeholder="optional"></div>
+    <div><label class="lbl">When</label><input id="fTs" type="datetime-local"></div>
+  </div>
+  <label class="lbl mt">Notes</label>
+  <textarea id="fNotes" placeholder="anything spicy that happened"></textarea>
+
+  <button class="btn primary mt" id="btnSave" style="padding:15px;font-size:16px">Save match</button>
+  <button class="btn ghost mt6" id="btnClear">Clear form</button>
+</section>
+
+<!-- ============ STATS ============ -->
+<section class="view" id="v-stats">
+  <div class="filterbar" id="fbStats"></div>
+  <div id="statsBody"></div>
+</section>
+
+<!-- ============ MATCHUPS ============ -->
+<section class="view" id="v-match">
+  <div class="filterbar" id="fbMatch"></div>
+  <h2>Counter finder</h2>
+  <div class="card gold">
+    <div class="note" style="margin-bottom:10px">Pick the opponent boosters you're worried about. You'll see which of your loadouts have done best against players who brought them.</div>
+    <div class="grid3" id="cfSlots"></div>
+    <div id="cfOut" class="mt"></div>
+  </div>
+  <h2>Combo vs combo</h2>
+  <div id="cvcOut"></div>
+</section>
+
+<!-- ============ HISTORY ============ -->
+<section class="view" id="v-hist">
+  <div class="filterbar"><input id="histSearch" placeholder="Search opponent, booster, note…"></div>
+  <div id="histOut"></div>
+</section>
+
+<!-- ============ BOOSTERS ============ -->
+<section class="view" id="v-boost">
+  <div class="card gold">
+    <button class="btn primary" id="btnBoostShot">📸 Import boosters from screenshots</button>
+    <input type="file" id="boostShotInput" accept="image/*" multiple class="hide">
+    <div class="note mt6">Inventory pages pull in names and rarity from the border color. Open a booster's info screen and screenshot it to grab its description word for word.</div>
+  </div>
+  <div class="row" style="gap:8px">
+    <input id="boostSearch" placeholder="Search boosters…">
+    <button class="btn" id="btnAddBoost" style="flex:0 0 auto;width:auto">＋ Add</button>
+  </div>
+  <div class="seg small mt" id="segRarity">
+    <button data-v="all">All</button><button data-v="common">Common</button><button data-v="rare">Rare</button><button data-v="epic">Epic</button><button data-v="legendary">Legend</button>
+  </div>
+  <div id="boostCount" class="note mt"></div>
+  <div id="boostOut" class="mt6"></div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section class="view" id="v-set">
+  <h2>Gemini</h2>
+  <div class="card">
+    <label class="lbl">API key</label>
+    <input id="sKey" type="password" placeholder="AIza…" autocomplete="off">
+    <label class="lbl mt">Model</label>
+    <div class="row" style="gap:8px">
+      <input id="sModel" list="modelList" placeholder="gemini-3.6-flash">
+      <button class="btn" id="btnModels" style="flex:0 0 auto;width:auto">Load list</button>
+    </div>
+    <datalist id="modelList"></datalist>
+    <label class="lbl mt">My in-game username</label>
+    <input id="sMe" placeholder="helps Gemini tell which side is you">
+    <button class="btn primary mt" id="btnSaveSet">Save settings</button>
+    <div class="note mt6">Your key stays on this phone and only gets sent to Google.</div>
+  </div>
+  <h2>Data</h2>
+  <div class="card">
+    <div class="grid2">
+      <button class="btn" id="btnExport">⬇️ Backup (JSON)</button>
+      <button class="btn" id="btnImport">⬆️ Restore</button>
+    </div>
+    <button class="btn mt6" id="btnCsv">📄 Export matches as CSV</button>
+    <input type="file" id="importInput" accept="application/json,.json" class="hide">
+    <div class="note mt6" id="dataNote"></div>
+  </div>
+  <h2>Danger zone</h2>
+  <button class="btn danger" id="btnWipe">Delete all matches</button>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-v="log" class="on"><span class="i">✍️</span>Log</button>
+  <button data-v="stats"><span class="i">📊</span>Stats</button>
+  <button data-v="match"><span class="i">⚔️</span>Matchups</button>
+  <button data-v="hist"><span class="i">📜</span>History</button>
+  <button data-v="boost"><span class="i">🃏</span>Boosters</button>
+  <button data-v="set"><span class="i">⚙️</span></button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"><div class="sh"><div class="grab"></div><h3 id="sheetTitle"></h3><div id="sheetHead"></div></div><div class="sb" id="sheetBody"></div></div>
+<div class="toast" id="toast"></div>
+<div class="busy" id="busy"><div class="spin"></div><div id="busyMsg">Reading…</div></div>
+
+<script>
+/* ===================== STORAGE ===================== */
+const LS = {b:'bi_boosters', m:'bi_matches', s:'bi_settings'};
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch(e){ return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){ toast('⚠️ Could not save: '+e.message); } };
+
+const SEED = [
+  ['All In','rare'],['Amplify','common'],['Any Tile','rare'],['Balance','common'],
+  ['Best Word','epic'],['Blizzard','rare'],['Block','rare'],['Bonus Drop','common'],
+  ['Bonus Rain','rare'],['Bonus Shuffle','common'],['Bonus Storm+','legendary'],['Borrowed Time','rare']
+];
+let boosters = load(LS.b, null);
+if (!boosters) { boosters = SEED.map(([name,rarity]) => ({name, rarity, desc:''})); save(LS.b, boosters); }
+let matches = load(LS.m, []);
+let settings = Object.assign({key:'', model:'gemini-3.6-flash', me:''}, load(LS.s, {}));
+const persistB = () => save(LS.b, boosters);
+const persistM = () => save(LS.m, matches);
+
+/* ===================== HELPERS ===================== */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = n => String(n||'').toLowerCase().replace(/[^a-z0-9+]/g,'');
+const titleCase = s => String(s||'').trim().toLowerCase().replace(/(^|[\s\-\/(])([a-z])/g, (m,a,b)=>a+b.toUpperCase());
+const RAR = ['common','rare','epic','legendary','unknown'];
+const RLABEL = {common:'Common',rare:'Rare',epic:'Epic',legendary:'Legendary',unknown:'?'};
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const num = v => { if (v===''||v==null) return null; const n = Number(String(v).replace(/[^0-9.\-]/g,'')); return isFinite(n) ? n : null; };
+const pct = (a,b) => b ? Math.round(a/b*100) : 0;
+
+function findBooster(name){ const k = norm(name); return boosters.find(b => norm(b.name) === k); }
+function rarityOf(name){ const b = findBooster(name); return b ? b.rarity : 'unknown'; }
+function ensureBooster(name, rarity){
+  if (!name || !String(name).trim()) return null;
+  let b = findBooster(name);
+  if (!b) { b = {name: titleCase(name), rarity: RAR.includes(rarity) ? rarity : 'unknown', desc:''}; boosters.push(b); persistB(); }
+  return b.name;
+}
+function chip(name, extraCls=''){ const r = rarityOf(name); return `<span class="chip r-${r} ${extraCls}">${esc(name)}</span>`; }
+function comboKey(arr){ return [...arr].filter(Boolean).sort((a,b)=>a.localeCompare(b)).join(' + '); }
+function comboChips(key){ return key ? key.split(' + ').map(n => chip(n)).join('') : '<span class="note">unknown</span>'; }
+function toast(msg, ms=3200){ const t = $('#toast'); t.innerHTML = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove('show'), ms); }
+function busy(on, msg='Reading…'){ $('#busy').classList.toggle('open', on); $('#busyMsg').textContent = msg; }
+function localNow(){ const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); }
+function fmtDate(ts){ const d = new Date(ts); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'}) + ' · ' + d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}); }
+function isUsed(m, b){ return !m.myUsed || m.myUsed.includes(b); }
+
+function marginText(m, oppName){
+  const a = m.myScore, b = m.oppScore;
+  if (a == null || b == null) return '';
+  const who = oppName || m.oppName || 'them';
+  if (a === b) return `Dead even at ${a} 🤝`;
+  if (a > b) return b === 0 ? `You scored ${a} to their 0. Total shutout 💅` : `You scored <b class="good">${Math.round((a-b)/b*100)}% higher</b> than ${esc(who)}`;
+  return a === 0 ? `${esc(who)} scored ${b} to your 0 💀` : `${esc(who)} scored <b class="bad">${Math.round((b-a)/a*100)}% higher</b> than you`;
+}
+
+/* ===================== NAV ===================== */
+let currentView = 'log';
+$$('#nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+function show(v){
+  currentView = v;
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $$('.view').forEach(s => s.classList.toggle('active', s.id === 'v-'+v));
+  window.scrollTo(0,0);
+  if (v==='stats') renderStats();
+  if (v==='match') renderMatchups();
+  if (v==='hist') renderHistory();
+  if (v==='boost') renderBoosters();
+  if (v==='set') renderSettings();
+}
+
+/* ===================== SHEET / PICKER ===================== */
+function openSheet(title, headHtml, bodyHtml){
+  $('#sheetTitle').textContent = title; $('#sheetHead').innerHTML = headHtml || ''; $('#sheetBody').innerHTML = bodyHtml || '';
+  $('#scrim').classList.add('open'); $('#sheet').classList.add('open');
+}
+function closeSheet(){ $('#scrim').classList.remove('open'); $('#sheet').classList.remove('open'); }
+$('#scrim').onclick = closeSheet;
+
+function recentBoosters(side){
+  const seen = []; for (let i = matches.length-1; i >= 0 && seen.length < 9; i--) {
+    (side==='opp' ? matches[i].opp : matches[i].my).forEach(n => { if (n && !seen.includes(n)) seen.push(n); });
+  } return seen;
+}
+function openPicker(title, side, onPick){
+  openSheet(title, `<input id="pkSearch" placeholder="Search or type a new booster…" autocomplete="off">`, '');
+  const render = () => {
+    const q = $('#pkSearch').value.trim(); const nq = norm(q);
+    let list = boosters.filter(b => !nq || norm(b.name).includes(nq));
+    const rec = !nq ? recentBoosters(side) : [];
+    list.sort((a,b) => a.name.localeCompare(b.name));
+    let html = `<button class="btn ghost" data-clear style="margin-bottom:10px">Leave this slot empty</button>`;
+    if (q && !findBooster(q)) html += `<div class="pick r-unknown" data-new="${esc(q)}"><div><div class="n">＋ Add “${esc(titleCase(q))}”</div><div class="d">New booster. You can set its rarity later in the Boosters tab.</div></div></div>`;
+    if (rec.length) html += `<label class="lbl">Recent</label>` + rec.map(n => pickRow(findBooster(n) || {name:n,rarity:'unknown',desc:''})).join('') + `<label class="lbl mt">All boosters</label>`;
+    html += list.map(pickRow).join('') || `<div class="empty">No boosters yet</div>`;
+    $('#sheetBody').innerHTML = html;
+  };
+  const pickRow = b => `<div class="pick r-${b.rarity}" data-name="${esc(b.name)}"><div><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d">${esc(b.desc)}</div>`:''}</div><div class="rar tc-${b.rarity}">${RLABEL[b.rarity]}</div></div>`;
+  $('#pkSearch').oninput = render; render();
+  $('#sheetBody').onclick = e => {
+    const el = e.target.closest('[data-name],[data-new],[data-clear]'); if (!el) return;
+    if (el.dataset.clear !== undefined) { closeSheet(); onPick(null); return; }
+    const name = el.dataset.new ? ensureBooster(el.dataset.new) : el.dataset.name;
+    closeSheet(); onPick(name);
+  };
+}
+
+/* ===================== LOG FORM ===================== */
+let F;
+function blankForm(){
+  return {mode:'regular', bot:false, my:[null,null,null], trackUsed:false, used:[true,true,true], opp:[null,null,null],
+    oppName:'', oppTrophies:'', myTrophies:'', myScore:'', oppScore:'', quit:'none', quitRound:null,
+    result:null, resultManual:false, notes:'', ts:localNow(), editingId:null};
+}
+F = blankForm();
+const lastMode = load('bi_lastMode', 'regular'); F.mode = lastMode;
+
+function segBind(id, key, after){
+  $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    let v = b.dataset.v; if (key==='quitRound') v = (F.quitRound === Number(v)) ? null : Number(v);
+    F[key] = v; if (key==='result') F.resultManual = true; after && after(); renderForm(); };
+}
+segBind('#segMode','mode'); segBind('#segQuit','quit', autoResult); segBind('#segRound','quitRound'); segBind('#segResult','result');
+
+const bindInput = (id, key, after) => $(id).addEventListener('input', e => { F[key] = e.target.value; after && after(); });
+bindInput('#fOppName','oppName'); bindInput('#fOppTrophies','oppTrophies'); bindInput('#fMyTrophies','myTrophies');
+bindInput('#fMyScore','myScore', ()=>{autoResult(); renderResultSeg();}); bindInput('#fOppScore','oppScore', ()=>{autoResult(); renderResultSeg();});
+bindInput('#fNotes','notes'); bindInput('#fTs','ts');
+$('#fBot').onchange = e => F.bot = e.target.checked;
+$('#fTrackUsed').onchange = e => { F.trackUsed = e.target.checked; renderSlots(); };
+
+function autoResult(){
+  if (F.resultManual) return;
+  const a = num(F.myScore), b = num(F.oppScore);
+  if (F.quit === 'opp') F.result = 'win';
+  else if (F.quit === 'me') F.result = 'loss';
+  else if (a != null && b != null) F.result = a > b ? 'win' : a < b ? 'loss' : 'tie';
+  else F.result = null;
+}
+function renderResultSeg(){ $$('#segResult button').forEach(b => b.classList.toggle('on', b.dataset.v === F.result)); }
+
+function slotHtml(name, i, side){
+  if (!name) return `<div class="slot" data-side="${side}" data-i="${i}">＋<br>Booster ${i+1}</div>`;
+  const r = rarityOf(name);
+  let used = '';
+  if (side==='my' && F.trackUsed) used = `<label class="usedchk" onclick="event.stopPropagation()"><input type="checkbox" data-used="${i}" ${F.used[i]?'checked':''}>used</label>`;
+  return `<div class="slot filled r-${r}" data-side="${side}" data-i="${i}">${esc(name)}<div class="rar">${RLABEL[r]}</div>${used}</div>`;
+}
+function renderSlots(){
+  $('#mySlots').innerHTML = F.my.map((n,i)=>slotHtml(n,i,'my')).join('');
+  $('#oppSlots').innerHTML = F.opp.map((n,i)=>slotHtml(n,i,'opp')).join('');
+}
+['#mySlots','#oppSlots'].forEach(id => $(id).addEventListener('click', e => {
+  const u = e.target.closest('[data-used]'); if (u) { F.used[+u.dataset.used] = u.checked; return; }
+  const s = e.target.closest('.slot'); if (!s) return;
+  const side = s.dataset.side, i = +s.dataset.i;
+  openPicker(side==='my' ? `My booster ${i+1}` : `Their booster ${i+1}`, side, name => {
+    if (name && F[side].some((n,j)=>j!==i && n===name)) { toast('Already in this loadout'); return; }
+    F[side][i] = name; if (side==='my') F.used[i] = true; renderSlots();
+  });
+}));
+
+function renderForm(){
+  $$('#segMode button').forEach(b => b.classList.toggle('on', b.dataset.v === F.mode));
+  $$('#segQuit button').forEach(b => b.classList.toggle('on', b.dataset.v === F.quit));
+  $$('#segRound button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === F.quitRound));
+  $('#quitRoundWrap').classList.toggle('hide', F.quit === 'none');
+  renderResultSeg();
+  $('#fBot').checked = F.bot; $('#fTrackUsed').checked = F.trackUsed;
+  $('#fOppName').value = F.oppName; $('#fOppTrophies').value = F.oppTrophies; $('#fMyTrophies').value = F.myTrophies;
+  $('#fMyScore').value = F.myScore; $('#fOppScore').value = F.oppScore; $('#fNotes').value = F.notes; $('#fTs').value = F.ts;
+  $('#editBanner').classList.toggle('hide', !F.editingId);
+  $('#btnSave').textContent = F.editingId ? 'Update match' : 'Save match';
+  $('#oppNames').innerHTML = [...new Set(matches.map(m=>m.oppName).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
+  renderSlots();
+}
+
+$('#btnSame').onclick = () => {
+  const last = matches[matches.length-1]; if (!last) { toast('No saved games yet'); return; }
+  F.my = [...last.my, null, null, null].slice(0,3); F.used = [true,true,true]; F.mode = last.mode; renderForm(); toast('⚡ Loaded your last loadout');
+};
+$('#btnClear').onclick = () => { if (confirm('Clear the form?')) { const mode = F.mode; F = blankForm(); F.mode = mode; renderForm(); $('#shotPreview').innerHTML=''; } };
+$('#btnCancelEdit').onclick = () => { F = blankForm(); F.mode = load('bi_lastMode','regular'); renderForm(); };
+
+$('#btnSave').onclick = () => {
+  const my = F.my.filter(Boolean);
+  if (my.length === 0) { toast('Add at least one of your boosters'); return; }
+  autoResult();
+  if (!F.result) { toast('Pick Win, Loss or Tie (or add both scores)'); return; }
+  const myUsed = F.trackUsed ? F.my.filter((n,i)=>n && F.used[i]) : null;
+  const m = {
+    id: F.editingId || uid(), ts: F.ts ? new Date(F.ts).toISOString() : new Date().toISOString(),
+    mode: F.mode, bot: !!F.bot, my, myUsed, opp: F.opp.filter(Boolean),
+    oppName: F.oppName.trim(), oppTrophies: num(F.oppTrophies), myTrophies: num(F.myTrophies),
+    myScore: num(F.myScore), oppScore: num(F.oppScore), quit: F.quit, quitRound: F.quit==='none' ? null : F.quitRound,
+    result: F.result, notes: F.notes.trim()
+  };
+  if (F.editingId) { const i = matches.findIndex(x => x.id === F.editingId); if (i>=0) matches[i] = m; else matches.push(m); }
+  else matches.push(m);
+  matches.sort((a,b) => new Date(a.ts) - new Date(b.ts));
+  persistM(); save('bi_lastMode', F.mode);
+  const wasEdit = !!F.editingId;
+  const icon = m.result==='win' ? '🏆' : m.result==='loss' ? '💀' : '🤝';
+  const mt = marginText(m);
+  const quitTxt = m.quit==='opp' ? ' They rage quit 😤' : m.quit==='me' ? ' You bailed 🏃' : '';
+  toast(`${icon} ${wasEdit?'Updated':'Saved'}!${quitTxt}${mt ? '<br><span style="font-weight:500">'+mt+'</span>' : ''}`, 4500);
+  const keep = {mode:F.mode, my:[...F.my], trackUsed:F.trackUsed};
+  F = blankForm(); F.mode = keep.mode;
+  if (!wasEdit) { F.my = keep.my; F.trackUsed = keep.trackUsed; } // keep loadout for the next game
+  $('#shotPreview').innerHTML = ''; renderForm(); window.scrollTo(0,0);
+};
+
+/* ===================== GEMINI ===================== */
+const FALLBACK_MODELS = ['gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-2.5-flash'];
+async function fileToPart(file){
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  const max = 2000, s = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const data = c.toDataURL('image/jpeg', 0.88).split(',')[1];
+  URL.revokeObjectURL(img.src);
+  return {inline_data:{mime_type:'image/jpeg', data}};
+}
+async function gemini(prompt, files){
+  if (!settings.key) { toast('Add your Gemini API key in ⚙️ Settings first'); show('set'); throw new Error('no key'); }
+  const parts = [{text: prompt}];
+  for (const f of files) parts.push(await fileToPart(f));
+  const body = JSON.stringify({contents:[{role:'user', parts}], generationConfig:{temperature:0.1, responseMimeType:'application/json'}});
+  const tryModels = [settings.model, ...FALLBACK_MODELS.filter(m => m !== settings.model)].filter(Boolean);
+  let lastErr;
+  for (const model of tryModels) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.key)}`,
+      {method:'POST', headers:{'Content-Type':'application/json'}, body});
+    const j = await r.json().catch(()=>({}));
+    if (r.ok) {
+      if (model !== settings.model) { settings.model = model; save(LS.s, settings); }
+      const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+      return JSON.parse(txt.replace(/^```json\s*|```$/g,'').trim());
+    }
+    lastErr = j.error?.message || ('HTTP '+r.status);
+    if (r.status !== 404 && r.status !== 400) break; // only fall through on "model not found"-type errors
+    if (r.status === 400 && !/model/i.test(lastErr)) break;
+  }
+  throw new Error(lastErr);
+}
+
+$('#btnShot').onclick = () => $('#shotInput').click();
+$('#shotInput').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+  $('#shotPreview').innerHTML = files.map(f => `<img src="${URL.createObjectURL(f)}">`).join('');
+  const known = boosters.map(b => b.name).join(', ');
+  const prompt = `These are screenshots from ONE match of the mobile word game "Word Domination". Each player brings up to 3 booster cards.
+${settings.me ? `The app user's in-game username is "${settings.me}". "my" = that player.` : `The app user is usually the player shown at the BOTTOM or LEFT of the screen. "my" = the app user.`}
+Read carefully and return ONLY JSON in this exact shape:
+{"myBoosters":[string],"oppBoosters":[string],"myScore":number|null,"oppScore":number|null,"oppName":string|null,"oppTrophies":number|null,"myTrophies":number|null,"rageQuit":"none"|"opp"|"me"|null,"result":"win"|"loss"|"tie"|null,"mode":"tournament"|"regular"|null}
+Rules:
+- Booster names must be copied exactly as written on the cards. Known booster names (prefer these spellings when they match): ${known}
+- If a value is not visible, use null (or [] for boosters). Never guess numbers.
+- rageQuit: "opp" if the screen says the opponent left/resigned/forfeited, "me" if the user did.
+- mode: "tournament" only if the screen clearly shows a tournament.`;
+  busy(true, 'Gemini is reading your match…');
+  try {
+    const r = await gemini(prompt, files);
+    const fill = (arr) => { const out = (arr||[]).filter(Boolean).slice(0,3).map(n => ensureBooster(n)); while (out.length < 3) out.push(null); return out; };
+    if (r.myBoosters?.length) { F.my = fill(r.myBoosters); F.used = [true,true,true]; }
+    if (r.oppBoosters?.length) F.opp = fill(r.oppBoosters);
+    if (r.myScore != null) F.myScore = String(r.myScore);
+    if (r.oppScore != null) F.oppScore = String(r.oppScore);
+    if (r.oppName) F.oppName = r.oppName;
+    if (r.oppTrophies != null) F.oppTrophies = String(r.oppTrophies);
+    if (r.myTrophies != null) F.myTrophies = String(r.myTrophies);
+    if (r.rageQuit && r.rageQuit !== 'none') F.quit = r.rageQuit;
+    if (r.mode) F.mode = r.mode;
+    F.resultManual = false; autoResult();
+    if (!F.result && r.result) F.result = r.result;
+    renderForm(); toast('✨ Filled in. Check it over, then save');
+  } catch(err) { if (err.message !== 'no key') toast('⚠️ Gemini: ' + esc(err.message), 6000); }
+  busy(false);
+};
+
+/* ===================== FILTERS ===================== */
+const FL = {mode:'all', opp:'real'};
+function filterBar(id, after){
+  const el = $(id);
+  el.innerHTML = `<div class="seg small" data-k="mode"><button data-v="all">All modes</button><button data-v="regular">Regular</button><button data-v="tournament">🏆 Tourney</button></div>
+  <div class="seg small" data-k="opp"><button data-v="real">Real players</button><button data-v="bot">🤖 Bots</button><button data-v="all">Everyone</button></div>`;
+  const paint = () => el.querySelectorAll('.seg').forEach(s => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', FL[s.dataset.k] === b.dataset.v)));
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; FL[b.closest('.seg').dataset.k] = b.dataset.v; paint(); after(); };
+  paint();
+}
+function filtered(){
+  return matches.filter(m => (FL.mode==='all' || m.mode===FL.mode) && (FL.opp==='all' || (FL.opp==='bot' ? m.bot : !m.bot)));
+}
+
+/* ===================== STATS ===================== */
+function rec(list){ const w = list.filter(m=>m.result==='win').length, l = list.filter(m=>m.result==='loss').length, t = list.filter(m=>m.result==='tie').length; return {w,l,t,n:list.length,rate: (w+l) ? Math.round(w/(w+l)*100) : null}; }
+function rateCls(r){ return r==null ? 'meh' : r >= 55 ? 'good' : r <= 45 ? 'bad' : 'meh'; }
+function recHtml(r, extra=''){ return `<div class="rec"><span class="pct ${rateCls(r.rate)}">${r.rate==null?'—':r.rate+'%'}</span><small>${r.w}W · ${r.l}L${r.t?` · ${r.t}T`:''}${extra}</small></div>`; }
+function barHtml(w,l){ const tot = w+l || 1; return `<div class="bar"><i style="width:${w/tot*100}%"></i><b style="width:${l/tot*100}%"></b></div>`; }
+
+function groupBy(list, keyFn){ const g = new Map(); list.forEach(m => { const ks = [].concat(keyFn(m)); ks.forEach(k => { if (k==null) return; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }); }); return g; }
+
+function renderStats(){
+  filterBar('#fbStats', renderStats);
+  const L = filtered(); const out = $('#statsBody');
+  if (!L.length) { out.innerHTML = `<div class="empty">No matches here yet. Log a few games and your stats will show up ✨</div>`; return; }
+  const R = rec(L);
+  const scored = L.filter(m => m.myScore != null && m.oppScore != null && m.oppScore > 0 && m.myScore > 0);
+  const winsS = scored.filter(m=>m.result==='win'), lossS = scored.filter(m=>m.result==='loss');
+  const avg = a => a.length ? Math.round(a.reduce((s,x)=>s+x,0)/a.length) : null;
+  const winMargin = avg(winsS.map(m => (m.myScore-m.oppScore)/m.oppScore*100));
+  const lossMargin = avg(lossS.map(m => (m.oppScore-m.myScore)/m.myScore*100));
+  const oppQuit = L.filter(m=>m.quit==='opp').length, meQuit = L.filter(m=>m.quit==='me').length;
+  // streak
+  let streak = 0, sType = null; for (let i = L.length-1; i>=0; i--) { const r = L[i].result; if (r==='tie') break; if (!sType) sType = r; if (r===sType) streak++; else break; }
+
+  let h = `<div class="kpis">
+    <div class="kpi"><div class="v">${R.rate ?? '—'}%</div><div class="k">Win rate</div><div class="sub">${R.w}W · ${R.l}L${R.t?` · ${R.t}T`:''}</div></div>
+    <div class="kpi"><div class="v">${streak ? (sType==='win'?'🔥':'🥶')+streak : '—'}</div><div class="k">Current streak</div><div class="sub">${R.n} games logged</div></div>
+    <div class="kpi"><div class="v">${winMargin==null?'—':'+'+winMargin+'%'}</div><div class="k">Avg win margin</div><div class="sub">how much higher you score</div></div>
+    <div class="kpi"><div class="v" style="color:var(--loss)">${lossMargin==null?'—':'-'+lossMargin+'%'}</div><div class="k">Avg loss margin</div><div class="sub">how much higher they score</div></div>
+    <div class="kpi"><div class="v">😤 ${oppQuit}</div><div class="k">They rage quit</div><div class="sub">${pct(oppQuit,R.n)}% of games</div></div>
+    <div class="kpi"><div class="v">🏃 ${meQuit}</div><div class="k">You quit</div><div class="sub">${pct(meQuit,R.n)}% of games</div></div>
+  </div>`;
+
+  // extremes
+  const big = winsS.slice().sort((a,b)=>(b.myScore/b.oppScore)-(a.myScore/a.oppScore))[0];
+  const close = lossS.slice().sort((a,b)=>(a.oppScore-a.myScore)-(b.oppScore-b.myScore))[0];
+  const worst = lossS.slice().sort((a,b)=>(b.oppScore/b.myScore)-(a.oppScore/a.myScore))[0];
+  if (big || close || worst) {
+    h += `<h2>Highlights</h2><div class="card">`;
+    if (big) h += `<div class="stat"><div class="top"><div><b>👑 Biggest blowout</b><div class="margin">${big.myScore}–${big.oppScore} vs ${esc(big.oppName||'?')} · ${marginText(big)}</div></div></div></div>`;
+    if (close) h += `<div class="stat"><div class="top"><div><b>😩 Closest loss</b><div class="margin">${close.myScore}–${close.oppScore} vs ${esc(close.oppName||'?')} · lost by ${close.oppScore-close.myScore}</div></div></div></div>`;
+    if (worst && worst !== close) h += `<div class="stat"><div class="top"><div><b>💀 Worst beatdown</b><div class="margin">${worst.myScore}–${worst.oppScore} vs ${esc(worst.oppName||'?')} · ${marginText(worst)}</div></div></div></div>`;
+    h += `</div>`;
+  }
+
+  // my combos
+  const combos = [...groupBy(L, m => comboKey(m.my))].map(([k,list]) => ({k, r:rec(list)})).sort((a,b)=> b.r.n - a.r.n || (b.r.rate??-1)-(a.r.rate??-1));
+  h += `<h2>My loadouts</h2><div class="card">` + combos.map(c => `<div class="stat"><div class="top"><div class="chips">${comboChips(c.k)}</div>${recHtml(c.r)}</div>${barHtml(c.r.w,c.r.l)}</div>`).join('') + `</div>`;
+
+  // singles (effective)
+  const single = new Map();
+  L.forEach(m => m.my.forEach(b => {
+    if (!single.has(b)) single.set(b, {brought:0, used:0, bench:0, w:0, l:0, rawW:0, rawL:0});
+    const s = single.get(b); s.brought++; const u = isUsed(m,b);
+    if (u) s.used++; else s.bench++;
+    if (m.result==='win') s.rawW++; if (m.result==='loss') s.rawL++;
+    if (m.result==='win' && u) s.w++; else if (m.result==='loss' || (m.result==='win' && !u)) s.l++;
+  }));
+  const singles = [...single].map(([k,s]) => ({k, s, rate: (s.w+s.l) ? Math.round(s.w/(s.w+s.l)*100) : null})).sort((a,b)=>(b.rate??-1)-(a.rate??-1) || b.s.brought-a.s.brought);
+  h += `<h2>My boosters, one by one</h2><div class="note" style="margin:-4px 2px 8px">A booster only gets credit for a win if you actually used it. Brought it and never used it? That counts as a loss for it.</div><div class="card">` +
+    singles.map(x => `<div class="stat"><div class="top"><div>${chip(x.k)}<div class="margin">brought ${x.s.brought} · used ${x.s.used}${x.s.bench?` · <span class="bad">benched ${x.s.bench}</span>`:''}</div></div>${recHtml({w:x.s.w,l:x.s.l,t:0,rate:x.rate})}</div>${barHtml(x.s.w,x.s.l)}</div>`).join('') + `</div>`;
+
+  // nemesis
+  const opp = [...groupBy(L, m => m.opp)].map(([k,list]) => ({k, r:rec(list)})).filter(x=>x.r.n>0).sort((a,b)=>(a.r.rate??101)-(b.r.rate??101) || b.r.n-a.r.n);
+  h += `<h2>😈 Nemesis boosters</h2><div class="note" style="margin:-4px 2px 8px">Opponent boosters ranked by your win rate when they bring them, worst first.</div><div class="card">` +
+    (opp.length ? opp.map(x => `<div class="stat"><div class="top"><div>${chip(x.k)}<div class="margin">faced ${x.r.n}×</div></div>${recHtml(x.r)}</div>${barHtml(x.r.w,x.r.l)}</div>`).join('') : `<div class="empty">No opponent boosters logged yet</div>`) + `</div>`;
+
+  // rage quit intel
+  const quitters = L.filter(m=>m.quit==='opp');
+  if (quitters.length) {
+    const mine = [...groupBy(quitters, m => comboKey(m.my))].sort((a,b)=>b[1].length-a[1].length).slice(0,5);
+    const theirs = [...groupBy(quitters, m => m.opp)].sort((a,b)=>b[1].length-a[1].length).slice(0,6);
+    h += `<h2>😤 Rage quit intel</h2><div class="card"><label class="lbl">Your loadouts that make them quit</label>` +
+      mine.map(([k,l]) => `<div class="stat"><div class="top"><div class="chips">${comboChips(k)}</div><div class="rec">${l.length}× <small>${pct(l.length, L.filter(m=>comboKey(m.my)===k).length)}% of games with it</small></div></div></div>`).join('') +
+      `<label class="lbl mt">Boosters quitters were holding</label><div class="chips">` + theirs.map(([k,l]) => chip(k) + `<span class="note" style="margin-right:8px">×${l.length}</span>`).join('') + `</div>`;
+    const rounds = quitters.filter(m=>m.quitRound); if (rounds.length) h += `<div class="note mt">They usually bail around round ${Math.round(avg(rounds.map(m=>m.quitRound)))}.</div>`;
+    h += `</div>`;
+  }
+
+  // mode split
+  if (FL.mode === 'all') {
+    const t = rec(L.filter(m=>m.mode==='tournament')), r = rec(L.filter(m=>m.mode==='regular'));
+    h += `<h2>Tournament vs regular</h2><div class="card"><div class="stat"><div class="top"><b>🏆 Tournament</b>${recHtml(t)}</div>${barHtml(t.w,t.l)}</div><div class="stat"><div class="top"><b>Regular</b>${recHtml(r)}</div>${barHtml(r.w,r.l)}</div></div>`;
+  }
+  if (FL.opp === 'all') {
+    const b = rec(L.filter(m=>m.bot)), p = rec(L.filter(m=>!m.bot));
+    h += `<h2>Real players vs bots</h2><div class="card"><div class="stat"><div class="top"><b>Real players</b>${recHtml(p)}</div>${barHtml(p.w,p.l)}</div><div class="stat"><div class="top"><b>🤖 Bot subs</b>${recHtml(b)}</div>${barHtml(b.w,b.l)}</div></div>`;
+  }
+
+  // opponents
+  const ops = [...groupBy(L.filter(m=>m.oppName), m => m.oppName)].filter(([k,l]) => l.length >= 2).sort((a,b)=>b[1].length-a[1].length).slice(0,10);
+  if (ops.length) {
+    h += `<h2>Repeat opponents</h2><div class="card">` + ops.map(([k,l]) => { const r = rec(l); const tr = l.map(m=>m.oppTrophies).filter(x=>x!=null).pop();
+      return `<div class="stat"><div class="top"><div><b>${esc(k)}</b><div class="margin">${tr!=null?`🏆 ${tr} · `:''}${l.length} games</div></div>${recHtml(r)}</div></div>`; }).join('') + `</div>`;
+  }
+  out.innerHTML = h;
+}
+
+/* ===================== MATCHUPS ===================== */
+let CF = [null,null,null];
+function renderMatchups(){
+  filterBar('#fbMatch', renderMatchups);
+  const L = filtered();
+  $('#cfSlots').innerHTML = CF.map((n,i)=>slotHtml(n,i,'cf')).join('');
+  // counter finder
+  const sel = CF.filter(Boolean);
+  if (!sel.length) $('#cfOut').innerHTML = `<div class="note">Pick 1–3 boosters above ☝️</div>`;
+  else {
+    const hits = L.filter(m => sel.every(s => m.opp.includes(s)));
+    if (!hits.length) $('#cfOut').innerHTML = `<div class="empty">You haven't faced ${sel.length>1?'that combo':'that booster'} yet</div>`;
+    else {
+      const g = [...groupBy(hits, m => comboKey(m.my))].map(([k,l]) => ({k, r:rec(l)})).sort((a,b)=>(b.r.rate??-1)-(a.r.rate??-1) || b.r.n-a.r.n);
+      const R = rec(hits);
+      $('#cfOut').innerHTML = `<div class="note" style="margin-bottom:6px">Overall vs this: <b class="${rateCls(R.rate)}">${R.rate??'—'}%</b> (${R.w}W · ${R.l}L) in ${R.n} games</div>` +
+        g.map((x,i) => `<div class="stat"><div class="top"><div class="chips">${i===0 && x.r.rate!=null && x.r.rate>=50 ? '<span class="badge w">best</span>':''}${comboChips(x.k)}</div>${recHtml(x.r)}</div>${barHtml(x.r.w,x.r.l)}</div>`).join('');
+    }
+  }
+  // combo vs combo
+  const mine = [...groupBy(L, m => comboKey(m.my))].sort((a,b)=>b[1].length-a[1].length);
+  $('#cvcOut').innerHTML = mine.length ? mine.map(([k,list]) => {
+    const r = rec(list);
+    const vs = [...groupBy(list, m => comboKey(m.opp) || '(unknown)')].map(([ok,l]) => ({ok, r:rec(l)})).sort((a,b)=>b.r.n-a.r.n || (a.r.rate??101)-(b.r.rate??101));
+    return `<div class="card"><div class="top" style="display:flex;justify-content:space-between;gap:8px"><div class="chips">${comboChips(k)}</div>${recHtml(r)}</div>
+      ${vs.map(v => `<div class="mu"><div class="vs">VS</div><div class="top" style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div class="chips">${v.ok==='(unknown)'?'<span class="note">boosters not logged</span>':comboChips(v.ok)}</div>${recHtml(v.r)}</div></div>`).join('')}</div>`;
+  }).join('') : `<div class="empty">No matches here yet</div>`;
+}
+$('#cfSlots').addEventListener('click', e => {
+  const s = e.target.closest('.slot'); if (!s) return; const i = +s.dataset.i;
+  openPicker(`Opponent booster ${i+1}`, 'opp', name => { CF[i] = name; renderMatchups(); });
+});
+
+/* ===================== HISTORY ===================== */
+function matchCard(m){
+  const rb = m.result==='win' ? '<span class="badge w">Win</span>' : m.result==='loss' ? '<span class="badge l">Loss</span>' : '<span class="badge t">Tie</span>';
+  const badges = rb + (m.mode==='tournament'?'<span class="badge tn">🏆 Tourney</span>':'') + (m.bot?'<span class="badge b">🤖 Bot</span>':'') +
+    (m.quit==='opp'?`<span class="badge q">😤 They quit${m.quitRound?' R'+m.quitRound:''}</span>`:'') + (m.quit==='me'?`<span class="badge q">🏃 I quit${m.quitRound?' R'+m.quitRound:''}</span>`:'');
+  const score = (m.myScore!=null || m.oppScore!=null) ? `<div class="score">${m.myScore ?? '?'} <span class="note">–</span> ${m.oppScore ?? '?'}</div>` : '';
+  return `<div class="card match" data-id="${m.id}">
+    <div class="hd"><div>${badges}</div>${score}</div>
+    <div class="chips">${m.my.map(b => chip(b, isUsed(m,b)?'':'benched')).join('')}</div>
+    <div class="vs">VS ${esc(m.oppName||'')}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
+    <div class="chips">${m.opp.length ? m.opp.map(b=>chip(b)).join('') : '<span class="note">boosters not logged</span>'}</div>
+    <div class="margin">${fmtDate(m.ts)}${marginText(m) ? ' · ' + marginText(m) : ''}</div>
+    ${m.notes ? `<div class="note mt6">“${esc(m.notes)}”</div>` : ''}
+  </div>`;
+}
+function renderHistory(){
+  const q = norm($('#histSearch').value);
+  const list = matches.slice().reverse().filter(m => !q || norm([m.oppName, m.notes, ...m.my, ...m.opp].join(' ')).includes(q));
+  $('#histOut').innerHTML = list.length ? list.map(matchCard).join('') : `<div class="empty">${matches.length ? 'Nothing matches that search' : 'No games logged yet'}</div>`;
+}
+$('#histSearch').oninput = renderHistory;
+$('#histOut').onclick = e => {
+  const c = e.target.closest('.match'); if (!c) return; const m = matches.find(x => x.id === c.dataset.id); if (!m) return;
+  openSheet('Match', '', `${matchCard(m)}<div class="grid2"><button class="btn primary" id="mEdit">✏️ Edit</button><button class="btn danger" id="mDel">🗑 Delete</button></div>`);
+  $('#mEdit').onclick = () => { closeSheet(); editMatch(m); };
+  $('#mDel').onclick = () => { if (!confirm('Delete this match?')) return; matches = matches.filter(x => x.id !== m.id); persistM(); closeSheet(); renderHistory(); toast('Deleted'); };
+};
+function editMatch(m){
+  const pad = a => [...a, null, null, null].slice(0,3);
+  const d = new Date(m.ts); d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
+  F = Object.assign(blankForm(), {
+    mode:m.mode, bot:m.bot, my:pad(m.my), opp:pad(m.opp), trackUsed: !!m.myUsed,
+    used: pad(m.my).map(b => b ? isUsed(m,b) : true), oppName:m.oppName||'', oppTrophies:m.oppTrophies??'', myTrophies:m.myTrophies??'',
+    myScore:m.myScore??'', oppScore:m.oppScore??'', quit:m.quit||'none', quitRound:m.quitRound||null, result:m.result, resultManual:true,
+    notes:m.notes||'', ts:d.toISOString().slice(0,16), editingId:m.id
+  });
+  ['oppTrophies','myTrophies','myScore','oppScore'].forEach(k => F[k] = F[k]==='' ? '' : String(F[k]));
+  show('log'); renderForm();
+}
+
+/* ===================== BOOSTERS ===================== */
+let rarFilter = 'all';
+$('#segRarity').onclick = e => { const b = e.target.closest('button'); if (!b) return; rarFilter = b.dataset.v; renderBoosters(); };
+$('#boostSearch').oninput = () => renderBoosters();
+function boosterUsage(name){
+  const mine = matches.filter(m => m.my.includes(name)), vs = matches.filter(m => m.opp.includes(name));
+  return {mine: rec(mine), vs: rec(vs)};
+}
+function renderBoosters(){
+  $$('#segRarity button').forEach(b => b.classList.toggle('on', b.dataset.v === rarFilter));
+  const q = norm($('#boostSearch').value);
+  const list = boosters.filter(b => (rarFilter==='all' || b.rarity===rarFilter) && (!q || norm(b.name+' '+b.desc).includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
+  const counts = RAR.slice(0,4).map(r => `<span class="tc-${r}" style="font-weight:800">${boosters.filter(b=>b.rarity===r).length} ${RLABEL[r]}</span>`).join(' · ');
+  $('#boostCount').innerHTML = `${boosters.length} in your library · ${counts}`;
+  $('#boostOut').innerHTML = list.map(b => { const u = boosterUsage(b.name);
+    const stats = [u.mine.n ? `you: ${u.mine.rate??'—'}% in ${u.mine.n}` : '', u.vs.n ? `vs it: ${u.vs.rate??'—'}% in ${u.vs.n}` : ''].filter(Boolean).join(' · ');
+    return `<div class="pick r-${b.rarity}" data-name="${esc(b.name)}"><div><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d">${esc(b.desc)}</div>`:''}${stats?`<div class="d" style="color:var(--gold)">${stats}</div>`:''}</div><div class="rar tc-${b.rarity}">${RLABEL[b.rarity]}</div></div>`;
+  }).join('') || `<div class="empty">No boosters match</div>`;
+}
+$('#boostOut').onclick = e => { const el = e.target.closest('[data-name]'); if (el) editBooster(findBooster(el.dataset.name)); };
+$('#btnAddBoost').onclick = () => editBooster(null);
+function editBooster(b){
+  const isNew = !b; b = b || {name:'', rarity:'unknown', desc:''};
+  openSheet(isNew ? 'New booster' : 'Edit booster', '', `
+    <label class="lbl">Name</label><input id="ebName" value="${esc(b.name)}">
+    <label class="lbl mt">Rarity</label>
+    <div class="seg small" id="ebRar">${RAR.map(r => `<button data-v="${r}" class="${b.rarity===r?'on':''}">${r==='unknown'?'?':RLABEL[r]}</button>`).join('')}</div>
+    <label class="lbl mt">Description</label><textarea id="ebDesc" style="min-height:90px">${esc(b.desc)}</textarea>
+    <button class="btn primary mt" id="ebSave">Save</button>
+    ${isNew ? '' : '<button class="btn danger mt6" id="ebDel">Delete from library</button>'}`);
+  let rar = b.rarity;
+  $('#ebRar').onclick = e => { const x = e.target.closest('button'); if (!x) return; rar = x.dataset.v; $$('#ebRar button').forEach(y => y.classList.toggle('on', y===x)); };
+  $('#ebSave').onclick = () => {
+    const name = titleCase($('#ebName').value); if (!name) { toast('Give it a name'); return; }
+    const clash = findBooster(name);
+    if (isNew) { if (clash) { toast('That booster already exists'); return; } boosters.push({name, rarity:rar, desc:$('#ebDesc').value.trim()}); }
+    else {
+      if (clash && clash !== b) { toast('Another booster already has that name'); return; }
+      if (name !== b.name) { // rename everywhere
+        const old = b.name; matches.forEach(m => ['my','opp','myUsed'].forEach(k => { if (m[k]) m[k] = m[k].map(n => n===old ? name : n); })); persistM();
+        F.my = F.my.map(n => n===old?name:n); F.opp = F.opp.map(n => n===old?name:n); CF = CF.map(n => n===old?name:n);
+      }
+      b.name = name; b.rarity = rar; b.desc = $('#ebDesc').value.trim();
+    }
+    persistB(); closeSheet(); renderBoosters(); renderSlots(); toast('Saved ✨');
+  };
+  if (!isNew) $('#ebDel').onclick = () => {
+    const used = matches.some(m => m.my.includes(b.name) || m.opp.includes(b.name));
+    if (!confirm(used ? 'This booster shows up in saved matches. It stays in those matches, but it will be removed from your library. Delete?' : 'Delete this booster?')) return;
+    boosters = boosters.filter(x => x !== b); persistB(); closeSheet(); renderBoosters();
+  };
+}
+$('#btnBoostShot').onclick = () => $('#boostShotInput').click();
+$('#boostShotInput').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+  const prompt = `These are screenshots from the mobile game "Word Domination". They show booster cards, either as an inventory grid or a single booster's detail/info screen.
+Return ONLY JSON: {"boosters":[{"name":string,"rarity":"common"|"rare"|"epic"|"legendary"|null,"description":string|null}]}
+Rules:
+- name: the card's name exactly as printed (keep symbols like "+").
+- rarity comes from the card's BORDER color: gray/silver = "common", gold/yellow = "rare", purple/violet/magenta glow = "epic", pastel rainbow/iridescent multicolor = "legendary". If unsure, null.
+- description: copy the booster's description text word for word ONLY if it is visible on screen; otherwise null. Do not invent or paraphrase.
+- Include every booster card visible, even partially if the name is readable. Do not include tile styles, stories or shop items.`;
+  busy(true, 'Gemini is reading your boosters…');
+  try {
+    const r = await gemini(prompt, files);
+    let added = 0, updated = 0;
+    (r.boosters || []).forEach(x => {
+      if (!x?.name) return; const ex = findBooster(x.name);
+      const rar = RAR.includes(x.rarity) ? x.rarity : null;
+      if (!ex) { boosters.push({name: titleCase(x.name), rarity: rar || 'unknown', desc: (x.description||'').trim()}); added++; }
+      else { let ch = false; if (rar && ex.rarity !== rar) { ex.rarity = rar; ch = true; } if (x.description && x.description.trim() && ex.desc !== x.description.trim()) { ex.desc = x.description.trim(); ch = true; } if (ch) updated++; }
+    });
+    persistB(); renderBoosters(); toast(`🃏 ${added} new, ${updated} updated`);
+  } catch(err) { if (err.message !== 'no key') toast('⚠️ Gemini: ' + esc(err.message), 6000); }
+  busy(false);
+};
+
+/* ===================== SETTINGS ===================== */
+function renderSettings(){
+  $('#sKey').value = settings.key; $('#sModel').value = settings.model; $('#sMe').value = settings.me;
+  $('#dataNote').textContent = `${matches.length} matches · ${boosters.length} boosters saved on this device.`;
+}
+$('#btnSaveSet').onclick = () => { settings.key = $('#sKey').value.trim(); settings.model = $('#sModel').value.trim() || 'gemini-3.6-flash'; settings.me = $('#sMe').value.trim(); save(LS.s, settings); toast('Settings saved ✨'); };
+$('#btnModels').onclick = async () => {
+  const key = $('#sKey').value.trim(); if (!key) { toast('Paste your API key first'); return; }
+  busy(true, 'Checking your key…');
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}`); const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || r.status);
+    const names = (j.models||[]).filter(m => (m.supportedGenerationMethods||[]).includes('generateContent')).map(m => m.name.replace('models/','')).filter(n => /flash|pro/.test(n) && !/tts|image|live|audio|embed/.test(n));
+    $('#modelList').innerHTML = names.map(n => `<option value="${n}">`).join('');
+    toast(`✅ Key works! ${names.length} models available. Tap the model box to pick one`, 4500);
+  } catch(err) { toast('⚠️ ' + esc(err.message), 6000); }
+  busy(false);
+};
+function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+$('#btnExport').onclick = () => download(`booster-intel-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({version:1, boosters, matches}, null, 1), 'application/json');
+$('#btnImport').onclick = () => $('#importInput').click();
+$('#importInput').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.matches) || !Array.isArray(j.boosters)) throw new Error('Not a Booster Intel backup');
+    if (!confirm(`Replace what's here with ${j.matches.length} matches and ${j.boosters.length} boosters from the backup?`)) return;
+    matches = j.matches; boosters = j.boosters; persistM(); persistB(); renderSettings(); toast('Restored ✨');
+  } catch(err) { toast('⚠️ ' + esc(err.message)); }
+};
+$('#btnCsv').onclick = () => {
+  const cols = ['date','mode','bot','my_boosters','my_used','opp_name','opp_trophies','opp_boosters','my_score','opp_score','margin_pct','rage_quit','quit_round','result','my_trophies','notes'];
+  const q = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
+  const rows = matches.map(m => [m.ts, m.mode, m.bot?'yes':'no', m.my.join(' | '), (m.myUsed||m.my).join(' | '), m.oppName, m.oppTrophies, m.opp.join(' | '), m.myScore, m.oppScore,
+    (m.myScore!=null && m.oppScore) ? Math.round((m.myScore-m.oppScore)/m.oppScore*100) : '', m.quit, m.quitRound, m.result, m.myTrophies, m.notes].map(q).join(','));
+  download(`booster-intel-matches-${new Date().toISOString().slice(0,10)}.csv`, [cols.join(','), ...rows].join('\n'), 'text/csv');
+};
+$('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster library stays. This can’t be undone.') && confirm('For real? Last chance 😬')) { matches = []; persistM(); renderSettings(); toast('All matches deleted'); } };
+
+/* ===================== BOOT ===================== */
+renderForm();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
