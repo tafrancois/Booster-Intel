@@ -116,6 +116,11 @@ nav button.on .i{filter:none}
 .sheet.open{display:flex}
 .sheet .sh{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
 .sheet .sh .grab{width:40px;height:4px;background:#444;border-radius:4px;margin:0 auto 12px}
+.sheet{transition:transform .22s ease}
+.sheet.dragging{transition:none}
+.sheet .sh{position:relative;touch-action:none}
+.sheet .sh .grab{width:48px;height:5px;margin-bottom:14px}
+.sheetX{position:absolute;top:10px;right:12px;width:36px;height:36px;border-radius:50%;background:#262626;border:1px solid var(--line);color:var(--text);font-size:16px;font-weight:700;display:grid;place-items:center;padding:0}
 .sheet .sh h3{margin:0 0 10px;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
 .sheet .sb{overflow:auto;padding:10px 16px calc(16px + env(safe-area-inset-bottom))}
 .pick{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:12px;border:1.5px solid var(--unknown);background:var(--card2);margin-bottom:8px;cursor:pointer}
@@ -315,7 +320,7 @@ a{color:var(--gold2)}
 </nav>
 
 <div class="scrim" id="scrim"></div>
-<div class="sheet" id="sheet"><div class="sh"><div class="grab"></div><h3 id="sheetTitle"></h3><div id="sheetHead"></div></div><div class="sb" id="sheetBody"></div></div>
+<div class="sheet" id="sheet"><div class="sh"><div class="grab"></div><button class="sheetX" id="sheetX" aria-label="Close">✕</button><h3 id="sheetTitle"></h3><div id="sheetHead"></div></div><div class="sb" id="sheetBody"></div></div>
 <div class="toast" id="toast"></div>
 <div class="busy" id="busy"><div class="spin"></div><div id="busyMsg">Reading…</div></div>
 
@@ -395,8 +400,42 @@ function openSheet(title, headHtml, bodyHtml){
   $('#sheetTitle').textContent = title; $('#sheetHead').innerHTML = headHtml || ''; $('#sheetBody').innerHTML = bodyHtml || '';
   $('#scrim').classList.add('open'); $('#sheet').classList.add('open');
 }
-function closeSheet(){ $('#scrim').classList.remove('open'); $('#sheet').classList.remove('open'); }
+function closeSheet(){ const sh = $('#sheet'); sh.style.transform = ''; sh.classList.remove('dragging'); $('#scrim').classList.remove('open'); sh.classList.remove('open'); }
 $('#scrim').onclick = closeSheet;
+$('#sheetX').onclick = closeSheet;
+// swipe down to close: drag from the top bar anywhere, or from the list when it's scrolled to the top
+(() => {
+  const sh = $('#sheet'), body = $('#sheetBody');
+  let y0 = null, dy = 0, fromHead = false, active = false;
+  sh.addEventListener('touchstart', e => {
+    if (e.target.closest('#sheetX')) return;
+    fromHead = !!e.target.closest('.sh');
+    if (!fromHead && body.scrollTop > 0) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; active = false;
+  }, {passive:true});
+  sh.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (!active) {
+      if (dy > 8 && (fromHead || body.scrollTop <= 0)) { active = true; sh.classList.add('dragging'); if (document.activeElement) document.activeElement.blur(); }
+      else if (dy < -4) { y0 = null; return; }
+      else return;
+    }
+    e.preventDefault();
+    sh.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    $('#scrim').style.opacity = String(Math.max(0.2, 1 - dy / 500));
+  }, {passive:false});
+  const end = () => {
+    if (y0 == null) return; y0 = null;
+    $('#scrim').style.opacity = '';
+    if (!active) return;
+    sh.classList.remove('dragging');
+    if (dy > 110) { sh.style.transform = 'translateY(100%)'; setTimeout(closeSheet, 200); }
+    else sh.style.transform = '';
+    active = false;
+  };
+  sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
+})();
 
 function recentBoosters(side){
   const seen = []; for (let i = matches.length-1; i >= 0 && seen.length < 9; i--) {
