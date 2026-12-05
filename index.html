@@ -15,7 +15,7 @@
 :root{
   --bg:#0a0a0a; --surface:#121212; --card:#181818; --card2:#1f1f1f; --line:#2a2722;
   --gold:#d4af37; --gold2:#f3d36b; --goldDim:#8a7426; --text:#f5f1e6; --muted:#9b9587;
-  --win:#d4af37; --loss:#c2554a; --tie:#8f8f8f;
+  --win:#d4af37; --loss:#4a8fe0; --danger:#c2554a; --tie:#8f8f8f;
   --common:#9aa0a6; --rare:#f5c242; --epic:#b04dff; --unknown:#5a5a5a;
   --legend:linear-gradient(135deg,#ffb3c7,#ffe29a,#b5f5c8,#a9d8ff,#d7b8ff);
   --r:14px;
@@ -50,7 +50,7 @@ textarea{min-height:64px;resize:vertical}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer;width:100%}
 .btn.primary{background:linear-gradient(145deg,var(--gold2),var(--gold));color:#0a0a0a;border:0;box-shadow:0 4px 18px rgba(212,175,55,.25)}
 .btn.ghost{background:none}
-.btn.danger{color:var(--loss);border-color:#4a2420}
+.btn.danger{color:var(--danger);border-color:#4a2420}
 .btn.sm{padding:8px 10px;font-size:13px;width:auto}
 .btn:disabled{opacity:.5}
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 2px}
@@ -99,6 +99,18 @@ textarea{min-height:64px;resize:vertical}
 .mu{border-left:2px solid var(--goldDim);padding-left:10px;margin:8px 0 2px}
 /* history */
 .match{cursor:pointer}
+.ctitle{font-weight:800;font-size:15px}
+.csub{font-size:12px;color:var(--muted);margin:2px 0 12px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:-4px 0 8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+#vizTip{position:fixed;z-index:80;display:none;pointer-events:none;background:#1f1d18;border:1px solid #3a352a;border-radius:10px;padding:8px 11px;font-size:12.5px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:240px}
+.hbars{display:grid;gap:12px}
+.hbl{font-size:12.5px;color:var(--text);font-weight:600;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbt{position:relative;height:14px}
+.hbf{position:relative;z-index:1;height:14px;background:#b8922a;border-radius:0 4px 4px 0}
+.hbmid{position:absolute;z-index:0;left:50%;top:-3px;bottom:-3px;width:1px;background:#4a463c}
+.hbv{position:absolute;top:-1px;font-size:12px;font-weight:800;color:var(--text)}
+.hb{cursor:pointer}
 .match.mini{padding:12px 14px;margin-bottom:8px}
 .match.mini .badge{display:inline-block;width:28px;text-align:center;margin:0}
 .match .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
@@ -234,7 +246,7 @@ details.more[open] summary:before{content:"− "}
     </div>
     <label class="lbl mt">Notes</label>
     <textarea id="fNotes" placeholder="optional"></textarea>
-    <button class="linkbtn mt" id="btnClear" style="color:var(--loss)">Clear form</button>
+    <button class="linkbtn mt" id="btnClear" style="color:var(--danger)">Clear form</button>
   </details>
 
   <button class="btn primary mt" id="btnSave" style="padding:15px;font-size:16px">Save match</button>
@@ -329,6 +341,7 @@ details.more[open] summary:before{content:"− "}
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet"><div class="sh"><div class="grab"></div><button class="sheetX" id="sheetX" aria-label="Close">✕</button><h3 id="sheetTitle"></h3><div id="sheetHead"></div></div><div class="sb" id="sheetBody"></div></div>
 <div class="toast" id="toast"></div>
+<div id="vizTip" role="tooltip"></div>
 <div class="busy" id="busy"><div class="spin"></div><div id="busyMsg">Reading…</div><div id="busyTime" class="note" style="font-size:14px"></div><button class="btn sm" id="busyCancel" style="margin-top:6px">Cancel</button></div>
 
 <script>
@@ -712,6 +725,122 @@ function filtered(){
   return matches.filter(m => (FL.mode==='all' || m.mode===FL.mode) && (FL.opp==='all' || (FL.opp==='bot' ? m.bot : !m.bot)));
 }
 
+
+/* ===================== GRAPHS ===================== */
+// chart colors checked for colorblind safety on the dark card: deeper gold for wins, blue for losses
+const CH = {win:'#b8922a', loss:'#4a8fe0', grid:'#2c2a25', text:'#9b9587', hi:'#f5f1e6', surf:'#181818'};
+const tip = () => $('#vizTip');
+function showTip(x, y, lines){
+  const t = tip(); t.textContent = '';
+  lines.forEach((ln, i) => { const d = document.createElement('div'); d.textContent = ln; if (i === 0) d.style.cssText = 'font-weight:800;color:#f5f1e6;font-size:15px'; else d.style.color = '#b8b2a5'; t.appendChild(d); });
+  t.style.display = 'block';
+  const w = t.offsetWidth, vw = window.innerWidth;
+  t.style.left = Math.min(vw - w - 8, Math.max(8, x - w/2)) + 'px';
+  t.style.top = Math.max(8, y - t.offsetHeight - 14) + 'px';
+}
+function hideTip(){ tip().style.display = 'none'; }
+document.addEventListener('scroll', hideTip, {passive:true});
+const chartW = () => Math.max(260, Math.min(680, ($('#statsBody').clientWidth || 360) - 30));
+// rounded at the data end, square at the baseline
+function colPath(x, y0, y1, w){
+  const r = Math.min(4, Math.abs(y1 - y0), w/2);
+  if (y1 < y0) return `M${x},${y0}V${y1+r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1+r}V${y0}Z`;
+  return `M${x},${y0}V${y1-r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1-r}V${y0}Z`;
+}
+
+function trendChart(L){
+  const games = L.filter(m => m.result !== 'tie');
+  if (games.length < 3) return {html:`<div class="note">Log 3 or more games to see your trend.</div>`};
+  const n = games.length, W = chartW(), H = 170, pl = 42, pr = 44, pt = 12, pb = 22;
+  const pts = games.map((m, i) => { const win = games.slice(Math.max(0, i-9), i+1); return Math.round(win.filter(x => x.result==='win').length / win.length * 100); });
+  const x = i => pl + (n === 1 ? 0 : i * (W - pl - pr) / (n - 1)), y = v => pt + (100 - v) * (H - pt - pb) / 100;
+  const line = pts.map((v, i) => `${i?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const area = `${line}L${x(n-1).toFixed(1)},${y(0)}L${x(0)},${y(0)}Z`;
+  const grid = [0, 50, 100].map(v => `<line x1="${pl}" x2="${W-pr+8}" y1="${y(v)}" y2="${y(v)}" stroke="${CH.grid}" stroke-width="1"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${CH.text}">${v}%</text>`).join('');
+  const last = pts[n-1];
+  const svg = `<svg id="gTrend" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="Win rate over your last 10 games, game by game. Latest: ${last}%">
+    ${grid}
+    <path d="${area}" fill="${CH.win}" opacity=".12"/>
+    <path d="${line}" fill="none" stroke="${CH.win}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <line id="gTrendX" x1="0" x2="0" y1="${pt}" y2="${H-pb}" stroke="${CH.text}" stroke-width="1" opacity="0"/>
+    <circle cx="${x(n-1)}" cy="${y(last)}" r="5" fill="${CH.win}" stroke="${CH.surf}" stroke-width="2"/>
+    <text x="${x(n-1)+9}" y="${y(last)+4}" font-size="13" font-weight="800" fill="${CH.hi}">${last}%</text>
+    <text x="${pl}" y="${H-4}" font-size="11" fill="${CH.text}">older</text>
+    <text x="${W-pr}" y="${H-4}" text-anchor="end" font-size="11" fill="${CH.text}">latest</text>
+  </svg>`;
+  const bind = () => {
+    const el = $('#gTrend'); if (!el) return;
+    const move = e => {
+      const r = el.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
+      const i = Math.max(0, Math.min(n-1, Math.round((sx - pl) / ((W - pl - pr) / Math.max(1, n-1)))));
+      const xl = $('#gTrendX'); xl.setAttribute('x1', x(i)); xl.setAttribute('x2', x(i)); xl.setAttribute('opacity', '.6');
+      const m = games[i];
+      showTip(r.left + x(i) * r.width / W, r.top + y(pts[i]) * r.height / H, [`${pts[i]}% win rate`, `after game ${i+1}${m.oppName ? ' · vs ' + m.oppName : ''}`, `(${m.result === 'win' ? 'won' : 'lost'} that one)`]);
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move);
+    el.addEventListener('pointerleave', () => { hideTip(); $('#gTrendX').setAttribute('opacity','0'); });
+  };
+  return {html: svg, bind};
+}
+
+function marginChart(L){
+  const G = L.filter(m => m.myScore != null && m.oppScore != null && m.myScore > 0 && m.oppScore > 0 && m.myScore !== m.oppScore).slice(-20);
+  if (G.length < 2) return {html:`<div class="note">Log 2 or more games with scores to see this.</div>`};
+  const CAP = 300;
+  const vals = G.map(m => m.myScore > m.oppScore ? (m.myScore - m.oppScore) / m.oppScore * 100 : -(m.oppScore - m.myScore) / m.myScore * 100);
+  const shown = vals.map(v => Math.max(-CAP, Math.min(CAP, v)));
+  const W = chartW(), H = 190, pl = 50, pr = 6, pt = 18, pb = 18;
+  let hiV = Math.max(10, ...shown), loV = Math.min(-10, ...shown);
+  const nice = v => { const a = Math.abs(v); const step = a <= 50 ? 25 : a <= 200 ? 50 : 100; return Math.ceil(a / step) * step; };
+  hiV = Math.max(0, ...shown) > 0 ? nice(hiV) : 0; loV = Math.min(0, ...shown) < 0 ? -nice(loV) : 0;
+  const y = v => pt + (hiV - v) * (H - pt - pb) / (hiV - loV || 1);
+  const n = G.length, band = (W - pl - pr) / n, bw = Math.max(4, Math.min(24, band - 2));
+  const ticks = [hiV, 0, loV].filter((v, i, a) => a.indexOf(v) === i);
+  const grid = ticks.map(v => `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${CH.grid}" stroke-width="1"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${CH.text}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%</text>`).join('');
+  const iMax = shown.indexOf(Math.max(...shown)), iMin = shown.indexOf(Math.min(...shown));
+  const fmt = v => (v > 0 ? '+' : '−') + Math.round(Math.abs(v)) + '%' + (Math.abs(v) > CAP ? '+' : '');
+  const bars = shown.map((v, i) => {
+    const bx = pl + i * band + (band - bw) / 2;
+    const label = ((i === iMax && v > 0) || (i === iMin && v < 0)) ? `<text x="${Math.min(W - pr - 22, Math.max(pl + 22, bx + bw/2))}" y="${v > 0 ? y(v) - 5 : y(v) + 13}" text-anchor="middle" font-size="11" font-weight="800" fill="${CH.hi}">${fmt(vals[i])}</text>` : '';
+    return `<path class="gbar" data-i="${i}" d="${colPath(bx, y(0), y(v), bw)}" fill="${v > 0 ? CH.win : CH.loss}"/>${label}`;
+  }).join('');
+  const svg = `<div class="legend"><span><i style="background:${CH.win}"></i>Won by</span><span><i style="background:${CH.loss}"></i>Lost by</span></div>
+    <svg id="gMargin" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="How much higher the winner scored, for your last ${n} games with scores">${grid}${bars}
+    <text x="${pl}" y="${H-3}" font-size="11" fill="${CH.text}">older</text><text x="${W-pr}" y="${H-3}" text-anchor="end" font-size="11" fill="${CH.text}">latest</text></svg>`;
+  const bind = () => {
+    const el = $('#gMargin'); if (!el) return;
+    const move = e => {
+      const r = el.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
+      const i = Math.max(0, Math.min(n-1, Math.floor((sx - pl) / band)));
+      el.querySelectorAll('.gbar').forEach(b => b.style.opacity = (+b.dataset.i === i ? 1 : .45));
+      const m = G[i], v = vals[i];
+      showTip(r.left + (pl + i*band + band/2) * r.width / W, r.top + Math.min(y(shown[i]), y(0)) * r.height / H,
+        [v > 0 ? `You scored ${Math.round(v)}% higher` : `They scored ${Math.round(-v)}% higher`, `${m.myScore}–${m.oppScore}${m.oppName ? ' vs ' + m.oppName : ''}${m.quit === 'opp' ? ' · they quit' : m.quit === 'me' ? ' · you quit' : ''}`]);
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move);
+    el.addEventListener('pointerleave', () => { hideTip(); el.querySelectorAll('.gbar').forEach(b => b.style.opacity = 1); });
+  };
+  return {html: svg, bind};
+}
+
+function loadoutChart(L){
+  const rows = [...groupBy(L, m => comboKey(m.my))].map(([k, l]) => ({k, r: rec(l)})).filter(x => x.r.rate != null)
+    .sort((a, b) => b.r.n - a.r.n || b.r.rate - a.r.rate).slice(0, 6).sort((a, b) => b.r.rate - a.r.rate);
+  if (!rows.length) return {html:`<div class="note">Log a few games to see this.</div>`};
+  const html = `<div class="hbars">` + rows.map((x, i) => `<div class="hb" data-i="${i}">
+      <div class="hbl">${esc(x.k.split(' + ').join(' · '))}</div>
+      <div class="hbt"><div class="hbmid"></div><div class="hbf" style="width:${Math.max(x.r.rate, 1.5)}%"></div><span class="hbv" style="left:min(calc(${x.r.rate}% + 6px), calc(100% - 36px))">${x.r.rate}%</span></div>
+    </div>`).join('') + `</div><div class="note mt6" style="font-size:11.5px">The line marks 50%. Tap a bar for the record.</div>`;
+  const bind = () => {
+    $$('.hb').forEach(el => el.addEventListener('pointerdown', () => {
+      const x = rows[+el.dataset.i], r = el.getBoundingClientRect();
+      showTip(r.left + r.width/2, r.top + 10, [`${x.r.rate}% wins`, `${x.r.w}W · ${x.r.l}L${x.r.t ? ' · ' + x.r.t + 'T' : ''} in ${x.r.n} game${x.r.n === 1 ? '' : 's'}`]);
+      setTimeout(hideTip, 2500);
+    }));
+  };
+  return {html, bind};
+}
+
 /* ===================== STATS ===================== */
 function rec(list){ const w = list.filter(m=>m.result==='win').length, l = list.filter(m=>m.result==='loss').length, t = list.filter(m=>m.result==='tie').length; return {w,l,t,n:list.length,rate: (w+l) ? Math.round(w/(w+l)*100) : null}; }
 function rateCls(r){ return r==null ? 'meh' : r >= 55 ? 'good' : r <= 45 ? 'bad' : 'meh'; }
@@ -734,7 +863,11 @@ function renderStats(){
   // streak
   let streak = 0, sType = null; for (let i = L.length-1; i>=0; i--) { const r = L[i].result; if (r==='tie') break; if (!sType) sType = r; if (r===sType) streak++; else break; }
 
-  let h = `<div class="kpis">
+  const gT = trendChart(L), gM = marginChart(L), gL = loadoutChart(L);
+  let h = `<div class="card"><div class="ctitle">Win rate over time</div><div class="csub">Out of your last 10 games, at each point</div>${gT.html}</div>
+    <div class="card"><div class="ctitle">How hard you won or lost</div><div class="csub">How much higher the winner scored, last 20 games</div>${gM.html}</div>
+    <div class="card"><div class="ctitle">Your loadouts</div><div class="csub">Win rate, your most-played loadouts</div>${gL.html}</div>
+    <div class="kpis">
     <div class="kpi"><div class="v">${R.rate ?? '—'}%</div><div class="k">Win rate</div><div class="sub">${R.w}W · ${R.l}L${R.t?` · ${R.t}T`:''}</div></div>
     <div class="kpi"><div class="v">${streak ? (sType==='win'?'🔥':'🥶')+streak : '—'}</div><div class="k">Current streak</div><div class="sub">${R.n} games logged</div></div>
     <div class="kpi"><div class="v">${winMargin==null?'—':'+'+winMargin+'%'}</div><div class="k">Avg win margin</div><div class="sub">how much higher you score</div></div>
@@ -806,6 +939,7 @@ function renderStats(){
       return `<div class="stat"><div class="top"><div><b>${esc(k)}</b><div class="margin">${tr!=null?`🏆 ${tr} · `:''}${l.length} games</div></div>${recHtml(r)}</div></div>`; }).join('') + `</div>`;
   }
   out.innerHTML = h;
+  [gT, gM, gL].forEach(g => g.bind && g.bind());
 }
 
 /* ===================== MATCHUPS ===================== */
@@ -1053,7 +1187,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
