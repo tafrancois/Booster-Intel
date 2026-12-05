@@ -99,6 +99,8 @@ textarea{min-height:64px;resize:vertical}
 .mu{border-left:2px solid var(--goldDim);padding-left:10px;margin:8px 0 2px}
 /* history */
 .match{cursor:pointer}
+.match.mini{padding:12px 14px;margin-bottom:8px}
+.match.mini .badge{display:inline-block;width:28px;text-align:center;margin:0}
 .match .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .badge{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:3px 7px;border-radius:6px;background:#262626;color:var(--muted);margin-right:4px}
 .badge.w{background:var(--gold);color:#0a0a0a}.badge.l{background:var(--loss);color:#fff}.badge.t{background:#555;color:#fff}
@@ -172,7 +174,14 @@ details.more[open] summary:before{content:"− "}
 
 <main>
 <!-- ============ LOG ============ -->
-<section class="view active" id="v-log">
+<section class="view active" id="v-home">
+  <button class="btn primary" id="hLog" style="padding:22px;font-size:19px">✍️ Log a match</button>
+  <button class="btn mt" id="hStats" style="padding:22px;font-size:19px">📊 See your stats</button>
+  <div class="lblrow" style="margin-top:28px"><span class="lbl2">Last 3 games</span><button class="linkbtn" id="hAll">see all</button></div>
+  <div id="homeRecent"></div>
+</section>
+
+<section class="view" id="v-log">
   <div id="editBanner" class="card hide" style="border-color:var(--gold);padding:10px 14px">
     <div class="row"><div><b class="good">Editing a saved match</b></div><button class="btn sm ghost" id="btnCancelEdit" style="flex:0 0 auto">Cancel</button></div>
   </div>
@@ -309,7 +318,7 @@ details.more[open] summary:before{content:"− "}
 </main>
 
 <nav id="nav">
-  <button data-v="log" class="on"><span class="i">✍️</span>Log</button>
+  <button data-v="home" class="on"><span class="i">🏠</span>Home</button>
   <button data-v="stats"><span class="i">📊</span>Stats</button>
   <button data-v="match"><span class="i">⚔️</span>Matchups</button>
   <button data-v="hist"><span class="i">📜</span>History</button>
@@ -393,13 +402,14 @@ function marginText(m, oppName){
 }
 
 /* ===================== NAV ===================== */
-let currentView = 'log';
+let currentView = 'home';
 $$('#nav button').forEach(b => b.onclick = () => show(b.dataset.v));
 function show(v){
   currentView = v;
-  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'log' ? 'home' : v)));
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'v-'+v));
   window.scrollTo(0,0);
+  if (v==='home') renderHome();
   if (v==='stats') renderStats();
   if (v==='match') renderMatchups();
   if (v==='hist') renderHistory();
@@ -557,7 +567,7 @@ $('#btnSame').onclick = () => {
   F.my = [...last.my, null, null, null].slice(0,3); F.used = [true,true,true]; F.mode = last.mode; renderForm(); toast('⚡ Loaded your last loadout');
 };
 $('#btnClear').onclick = () => { if (confirm('Clear the form?')) { const mode = F.mode; F = blankForm(); F.mode = mode; renderForm(); $('#shotPreview').innerHTML=''; } };
-$('#btnCancelEdit').onclick = () => { F = blankForm(); F.mode = load('bi_lastMode','regular'); renderForm(); };
+$('#btnCancelEdit').onclick = () => { F = blankForm(); F.mode = load('bi_lastMode','regular'); renderForm(); show('home'); };
 
 $('#btnSave').onclick = () => {
   const my = F.my.filter(Boolean);
@@ -584,7 +594,7 @@ $('#btnSave').onclick = () => {
   const keep = {mode:F.mode, my:[...F.my], trackUsed:F.trackUsed};
   F = blankForm(); F.mode = keep.mode;
   if (!wasEdit) { F.my = keep.my; F.trackUsed = keep.trackUsed; } // keep loadout for the next game
-  $('#shotPreview').innerHTML = ''; renderForm(); window.scrollTo(0,0);
+  $('#shotPreview').innerHTML = ''; renderForm(); show('home');
 };
 
 /* ===================== GEMINI ===================== */
@@ -853,12 +863,30 @@ function renderHistory(){
   $('#histOut').innerHTML = list.length ? list.map(matchCard).join('') : `<div class="empty">${matches.length ? 'Nothing matches that search' : 'No games logged yet'}</div>`;
 }
 $('#histSearch').oninput = renderHistory;
-$('#histOut').onclick = e => {
-  const c = e.target.closest('.match'); if (!c) return; const m = matches.find(x => x.id === c.dataset.id); if (!m) return;
+function openMatch(id){
+  const m = matches.find(x => x.id === id); if (!m) return;
   openSheet('Match', '', `${matchCard(m)}<div class="grid2"><button class="btn primary" id="mEdit">✏️ Edit</button><button class="btn danger" id="mDel">🗑 Delete</button></div>`);
   $('#mEdit').onclick = () => { closeSheet(); editMatch(m); };
-  $('#mDel').onclick = () => { if (!confirm('Delete this match?')) return; matches = matches.filter(x => x.id !== m.id); persistM(); closeSheet(); renderHistory(); toast('Deleted'); };
-};
+  $('#mDel').onclick = () => { if (!confirm('Delete this match?')) return; matches = matches.filter(x => x.id !== m.id); persistM(); closeSheet(); if (currentView==='hist') renderHistory(); else renderHome(); toast('Deleted'); };
+}
+$('#histOut').onclick = e => { const c = e.target.closest('.match'); if (c) openMatch(c.dataset.id); };
+
+/* ===================== HOME ===================== */
+function renderHome(){
+  const last = matches.slice(-3).reverse();
+  $('#homeRecent').innerHTML = last.length ? last.map(m => {
+    const res = m.result==='win' ? '<span class="badge w">W</span>' : m.result==='loss' ? '<span class="badge l">L</span>' : '<span class="badge t">T</span>';
+    const q = m.quit==='opp' ? ' 😤' : m.quit==='me' ? ' 🏃' : '';
+    const score = (m.myScore!=null || m.oppScore!=null) ? `${m.myScore ?? '?'}–${m.oppScore ?? '?'}` : '';
+    return `<div class="card match mini" data-id="${m.id}"><div class="row" style="gap:10px"><div style="flex:0 0 auto">${res}</div>
+      <div style="min-width:0"><b>vs ${esc(m.oppName || '?')}</b>${m.oppNum?` <span class="note">#${esc(m.oppNum)}</span>`:''}${q}</div>
+      <div style="flex:0 0 auto;text-align:right;font-weight:800">${score}</div></div></div>`;
+  }).join('') : `<div class="empty">No games yet. Tap Log a match to add your first one 💛</div>`;
+}
+$('#homeRecent').onclick = e => { const c = e.target.closest('.match'); if (c) openMatch(c.dataset.id); };
+$('#hLog').onclick = () => show('log');
+$('#hStats').onclick = () => show('stats');
+$('#hAll').onclick = () => show('hist');
 function editMatch(m){
   const pad = a => [...a, null, null, null].slice(0,3);
   const d = new Date(m.ts); d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
@@ -1024,8 +1052,8 @@ $('#btnForce').onclick = async () => {
 $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster library stays. This can’t be undone.') && confirm('For real? Last chance 😬')) { matches = []; persistM(); renderSettings(); toast('All matches deleted'); } };
 
 /* ===================== BOOT ===================== */
-renderForm();
-const APP_VERSION = 'v10';
+renderForm(); renderHome();
+const APP_VERSION = 'v11';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
