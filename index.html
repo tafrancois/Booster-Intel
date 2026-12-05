@@ -690,7 +690,7 @@ const MATCH_SCHEMA = {type:'OBJECT', properties:{
   myScore:S_INT, oppScore:S_INT, oppName:S_STR, oppNum:S_STR, oppTrophies:S_INT, myTrophies:S_INT,
   rageQuit:{type:'STRING', nullable:true, enum:['none','opp','me']}, result:{type:'STRING', nullable:true, enum:['win','loss','tie']},
   mode:{type:'STRING', nullable:true, enum:['tournament','regular']},
-  boosterInfo:{type:'ARRAY', items:{type:'OBJECT', properties:{name:{type:'STRING'}, description:S_STR, rarity:{type:'STRING', nullable:true, enum:['common','rare','epic','legendary']}}, required:['name']}}
+  boosterInfo:{type:'ARRAY', items:{type:'OBJECT', properties:{name:{type:'STRING'}, whose:{type:'STRING', nullable:true, enum:['me','opp']}, description:S_STR, rarity:{type:'STRING', nullable:true, enum:['common','rare','epic','legendary']}}, required:['name']}}
 }, required:['myBoosters','oppBoosters']};
 $('#shotInput').onchange = async e => {
   const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
@@ -703,7 +703,7 @@ ${settings.me ? `The app user's own in-game username is "${settings.me}". Everyt
 What each kind of screen shows in this game:
 - Friends / "Add friends" / recent opponents / profile screens: a player's username with their 4-digit user code (like #1234 or a 4-digit number under or beside the name). If the user included one of these, it is showing the OPPONENT: put that name in oppName and the 4 digits in oppNum. Trophy counts may appear here too.
 - The game board during play: the user's own boosters are the cards at the BOTTOM of the screen. The OPPONENT's played boosters appear as small cards/icons in the TOP RIGHT corner. Read their names carefully (zoom in on that corner).
-- A booster info popup (the user tapped a booster): it shows the booster's name and a description of what it does. Put every one you see in boosterInfo, copying the description WORD FOR WORD. If that booster sits in the top right (opponent) area or the popup is for an opponent's booster, it also belongs in oppBoosters.
+- A booster info popup (the user tapped a booster): it shows the booster's name and a description of what it does. Put every one you see in boosterInfo, copying the description WORD FOR WORD, and set whose: "me" if it is one of the user's own bottom cards, otherwise "opp". The user usually taps the OPPONENT's boosters to read them, so a popped-up booster that is not one of the user's own bottom cards IS an opponent booster and MUST also be listed in oppBoosters.
 - The results screen ("YOU WON!" / "YOU LOST"): the two final scores, e.g. "1525 vs 1480". The user's score is the one on the user's side (usually the first/left one). result = "win" if it says the user won.
 
 Rules:
@@ -726,6 +726,13 @@ Rules:
     const fill = (arr) => { const out = [...new Set((arr||[]).filter(Boolean))].slice(0,3).map(n => ensureBooster(n)); while (out.length < 3) out.push(null); return out; };
     if (r.myBoosters?.length) { F.my = fill(r.myBoosters); F.used = [true,true,true]; }
     if (r.oppBoosters?.length) F.opp = fill(r.oppBoosters);
+    // safety net: any tapped-open booster that isn't one of mine goes into their empty slots
+    const mine = new Set(F.my.filter(Boolean).map(norm));
+    (r.boosterInfo || []).filter(x => x?.name && x.whose !== 'me').forEach(x => {
+      const name = ensureBooster(x.name, x.rarity);
+      if (!name || mine.has(norm(name)) || F.opp.some(n => n && norm(n) === norm(name))) return;
+      const slot = F.opp.indexOf(null); if (slot >= 0) F.opp[slot] = name;
+    });
     [...F.my, ...F.opp].filter(Boolean).forEach(touchBooster);
     if (r.myScore != null) F.myScore = String(r.myScore);
     if (r.oppScore != null) F.oppScore = String(r.oppScore);
@@ -1239,7 +1246,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
