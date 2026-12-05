@@ -272,8 +272,9 @@ a{color:var(--gold2)}
     <button class="btn" id="btnAddBoost" style="flex:0 0 auto;width:auto">＋ Add</button>
   </div>
   <div class="seg small mt" id="segRarity">
-    <button data-v="all">All</button><button data-v="common">Common</button><button data-v="rare">Rare</button><button data-v="epic">Epic</button><button data-v="legendary">Legend</button>
+    <button data-v="all">All</button><button data-v="unknown">None</button><button data-v="common">Common</button><button data-v="rare">Rare</button><button data-v="epic">Epic</button><button data-v="legendary">Legend</button>
   </div>
+  <div class="seg small mt6" id="segSort"><button data-v="new">🆕 Newest first</button><button data-v="az">A–Z</button></div>
   <div id="boostCount" class="note mt"></div>
   <div id="boostOut" class="mt6"></div>
 </section>
@@ -349,7 +350,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const norm = n => String(n||'').toLowerCase().replace(/[^a-z0-9+]/g,'');
 const titleCase = s => String(s||'').trim().toLowerCase().replace(/(^|[\s\-\/(])([a-z])/g, (m,a,b)=>a+b.toUpperCase());
 const RAR = ['common','rare','epic','legendary','unknown'];
-const RLABEL = {common:'Common',rare:'Rare',epic:'Epic',legendary:'Legendary',unknown:'?'};
+const RLABEL = {common:'Common',rare:'Rare',epic:'Epic',legendary:'Legendary',unknown:'No rarity'};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const num = v => { if (v===''||v==null) return null; const n = Number(String(v).replace(/[^0-9.\-]/g,'')); return isFinite(n) ? n : null; };
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
@@ -829,7 +830,8 @@ function editMatch(m){
 }
 
 /* ===================== BOOSTERS ===================== */
-let rarFilter = 'all';
+let rarFilter = 'all', boostSort = load('bi_boostSort', 'new');
+$('#segSort').onclick = e => { const b = e.target.closest('button'); if (!b) return; boostSort = b.dataset.v; save('bi_boostSort', boostSort); renderBoosters(); };
 $('#segRarity').onclick = e => { const b = e.target.closest('button'); if (!b) return; rarFilter = b.dataset.v; renderBoosters(); };
 $('#boostSearch').oninput = () => renderBoosters();
 function boosterUsage(name){
@@ -839,9 +841,12 @@ function boosterUsage(name){
 function renderBoosters(){
   $$('#segRarity button').forEach(b => b.classList.toggle('on', b.dataset.v === rarFilter));
   const q = norm($('#boostSearch').value);
-  const list = boosters.filter(b => (rarFilter==='all' || b.rarity===rarFilter) && (!q || norm(b.name+' '+b.desc).includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
+  $$('#segSort button').forEach(b => b.classList.toggle('on', b.dataset.v === boostSort));
+  let list = boosters.filter(b => (rarFilter==='all' || b.rarity===rarFilter) && (!q || norm(b.name+' '+b.desc).includes(q)));
+  list = boostSort === 'az' ? list.sort((a,b)=>a.name.localeCompare(b.name)) : list.slice().reverse(); // library is kept in the order you added things
+  const nUnk = boosters.filter(b=>b.rarity==='unknown').length;
   const counts = RAR.slice(0,4).map(r => `<span class="tc-${r}" style="font-weight:800">${boosters.filter(b=>b.rarity===r).length} ${RLABEL[r]}</span>`).join(' · ');
-  $('#boostCount').innerHTML = `${boosters.length} in your library · ${counts}`;
+  $('#boostCount').innerHTML = `${boosters.length} in your library · ${counts}${nUnk ? ` · <span style="font-weight:800;color:var(--text)">${nUnk} with no rarity yet</span>` : ''}`;
   $('#boostOut').innerHTML = list.map(b => { const u = boosterUsage(b.name);
     const stats = [u.mine.n ? `you: ${u.mine.rate??'—'}% in ${u.mine.n}` : '', u.vs.n ? `vs it: ${u.vs.rate??'—'}% in ${u.vs.n}` : ''].filter(Boolean).join(' · ');
     return `<div class="pick r-${b.rarity}" data-name="${esc(b.name)}"><div><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d">${esc(b.desc)}</div>`:`<div class="d" style="opacity:.6">no description yet · tap to add</div>`}${stats?`<div class="d" style="color:var(--gold)">${stats}</div>`:''}</div><div class="rar tc-${b.rarity}">${RLABEL[b.rarity]}</div></div>`;
