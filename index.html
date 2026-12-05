@@ -129,6 +129,11 @@ nav button.on .i{filter:none}
 .pick .n{font-weight:700}
 .pick .d{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.35}
 .pick .rar{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;white-space:nowrap;margin-left:10px}
+.pick.slim{padding:10px 12px;margin-bottom:6px;min-height:48px}
+.pick.slim .pkEdit{width:34px;height:34px;flex:0 0 34px;font-size:15px}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.iconbtn{flex:0 0 46px;width:46px;height:46px;border-radius:12px;background:var(--card2);border:1px solid var(--line);color:var(--text);font-size:19px;font-weight:700;padding:0}
+.slotX{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:#2e2e2e;color:var(--muted);font-size:11px;padding:0;line-height:22px}
 .pkEdit{background:#2a2a2a;border:1px solid var(--line);border-radius:10px;width:40px;height:40px;flex:0 0 40px;margin-left:10px;font-size:17px;color:var(--text)}
 .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(-20px);top:calc(64px + env(safe-area-inset-top));background:#1c1a12;border:1px solid var(--gold);color:var(--text);padding:12px 16px;border-radius:14px;z-index:60;opacity:0;transition:.25s;max-width:90vw;text-align:center;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.6);pointer-events:none}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -253,21 +258,17 @@ details.more[open] summary:before{content:"− "}
 
 <!-- ============ BOOSTERS ============ -->
 <section class="view" id="v-boost">
-  <div class="card gold">
-    <button class="btn primary" id="btnBoostShot">📸 Import boosters from screenshots</button>
-    <input type="file" id="boostShotInput" accept="image/*" multiple class="hide">
-    <div class="note mt6">You can pick several screenshots at once. Inventory pages bring in names and rarity. A booster's info screen brings in its description word for word.<br><b style="color:var(--gold2)">Tap any booster below to type or scan its description.</b></div>
-  </div>
   <div class="row" style="gap:8px">
-    <input id="boostSearch" placeholder="Search boosters…">
-    <button class="btn" id="btnAddBoost" style="flex:0 0 auto;width:auto">＋ Add</button>
+    <input id="boostSearch" placeholder="Search…">
+    <button class="iconbtn" id="btnBoostShot" aria-label="Scan cards">📸</button>
+    <button class="iconbtn" id="btnAddBoost" aria-label="Add booster">＋</button>
   </div>
+  <input type="file" id="boostShotInput" accept="image/*" multiple class="hide">
   <div class="seg small mt scrollx" id="segRarity">
-    <button data-v="all">All</button><button data-v="manual">✍️ Added by me</button><button data-v="unknown">No rarity</button><button data-v="common">Common</button><button data-v="rare">Rare</button><button data-v="epic">Epic</button><button data-v="legendary">Legendary</button>
+    <button data-v="all">All</button><button data-v="manual">✍️ Mine</button><button data-v="unknown">No rarity</button><button data-v="common">Common</button><button data-v="rare">Rare</button><button data-v="epic">Epic</button><button data-v="legendary">Legendary</button>
   </div>
-  <div class="seg small mt6" id="segSort"><button data-v="recent">🕒 Recent</button><button data-v="new">🆕 Newest</button><button data-v="az">A–Z</button></div>
-  <div id="boostCount" class="note mt"></div>
-  <div id="boostOut" class="mt6"></div>
+  <div id="boostCount" class="hide"></div>
+  <div id="boostOut" class="mt"></div>
 </section>
 
 <!-- ============ SETTINGS ============ -->
@@ -361,11 +362,13 @@ function rarityOf(name){ const b = findBooster(name); return b ? b.rarity : 'unk
 function ensureBooster(name, rarity){
   if (!name || !String(name).trim()) return null;
   let b = findBooster(name);
-  if (!b) { b = {name: titleCase(name), rarity: RAR.includes(rarity) ? rarity : 'unknown', desc:'', src:'scan'}; boosters.push(b); persistB(); }
+  if (!b) { b = {name: titleCase(name), rarity: RAR.includes(rarity) ? rarity : 'unknown', desc:'', src:'scan', addedAt: Date.now()}; boosters.push(b); persistB(); }
   return b.name;
 }
 function touchBooster(name){ const b = findBooster(name); if (b) { b.lastUsed = Date.now(); persistB(); } }
-const byRecent = (a,b) => (b.lastUsed||0) - (a.lastUsed||0) || a.name.localeCompare(b.name);
+const activity = b => Math.max(b.lastUsed||0, b.addedAt||0);
+// just added or just tapped goes first; older untouched boosters keep the order you added them (newest first)
+const byRecent = (a,b) => activity(b) - activity(a) || boosters.indexOf(b) - boosters.indexOf(a);
 function chip(name, extraCls=''){ const r = rarityOf(name); return `<span class="chip r-${r} ${extraCls}">${esc(name)}</span>`; }
 function comboKey(arr){ return [...arr].filter(Boolean).sort((a,b)=>a.localeCompare(b)).join(' + '); }
 function comboChips(key){ return key ? key.split(' + ').map(n => chip(n)).join('') : '<span class="note">unknown</span>'; }
@@ -453,27 +456,21 @@ function recentBoosters(side){
 }
 function openPicker(title, side, onPick){
   const reopen = () => openPicker(title, side, onPick);
-  openSheet(title, `<input id="pkSearch" placeholder="Search or type a new booster…" autocomplete="off">
-    <div class="grid2 mt6"><button class="btn sm" id="pkScan" style="width:100%">📸 Scan card screenshots</button><button class="btn sm" id="pkNew" style="width:100%">＋ New booster</button></div>
-    <div class="note mt6">Tap ✏️ on any booster to add its description or fix its rarity.</div>`, '');
+  openSheet(title, `<div class="row" style="gap:8px"><input id="pkSearch" placeholder="Search, or type a name to add it" autocomplete="off"><button class="iconbtn" id="pkScan" aria-label="Scan cards">📸</button></div>`, '');
   const render = () => {
     const q = $('#pkSearch').value.trim(); const nq = norm(q);
-    let list = boosters.filter(b => !nq || norm(b.name).includes(nq));
-    list.sort(byRecent);
-    let html = `<button class="btn ghost" data-clear style="margin-bottom:10px">Leave this slot empty</button>`;
-    if (q && !findBooster(q)) html += `<div class="pick r-unknown" data-new="${esc(q)}"><div><div class="n">＋ Add “${esc(titleCase(q))}”</div><div class="d">New booster. Next you can add its rarity and description, or scan its card.</div></div></div>`;
-    html += list.map(pickRow).join('') || `<div class="empty">No boosters yet</div>`;
-    $('#sheetBody').innerHTML = html;
+    const list = boosters.filter(b => !nq || norm(b.name).includes(nq)).sort(byRecent);
+    let html = '';
+    if (q && !findBooster(q)) html += `<div class="pick slim r-unknown" data-new="${esc(q)}"><div class="n">＋ Add “${esc(titleCase(q))}”</div></div>`;
+    html += list.map(b => `<div class="pick slim r-${b.rarity}" data-name="${esc(b.name)}"><div class="n">${esc(b.name)}</div><button class="pkEdit" data-edit="${esc(b.name)}" aria-label="Edit">✏️</button></div>`).join('');
+    $('#sheetBody').innerHTML = html || `<div class="empty">No boosters yet</div>`;
   };
-  const pickRow = b => `<div class="pick r-${b.rarity}" data-name="${esc(b.name)}"><div style="flex:1;min-width:0"><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d">${esc(b.desc)}</div>`:`<div class="d" style="opacity:.6">no description yet</div>`}</div><div class="rar tc-${b.rarity}">${RLABEL[b.rarity]}</div><button class="pkEdit" data-edit="${esc(b.name)}" aria-label="Edit">✏️</button></div>`;
   $('#pkSearch').oninput = render; render();
   $('#pkScan').onclick = () => scanBoosters(render);
-  $('#pkNew').onclick = () => editBooster(null, name => { if (name) onPick(name); else reopen(); }, titleCase($('#pkSearch').value));
   $('#sheetBody').onclick = e => {
     const ed = e.target.closest('[data-edit]');
     if (ed) { editBooster(findBooster(ed.dataset.edit), () => reopen()); return; }
-    const el = e.target.closest('[data-name],[data-new],[data-clear]'); if (!el) return;
-    if (el.dataset.clear !== undefined) { closeSheet(); onPick(null); return; }
+    const el = e.target.closest('[data-name],[data-new]'); if (!el) return;
     if (el.dataset.new) { editBooster(null, name => { if (name) onPick(name); else reopen(); }, titleCase(el.dataset.new)); return; }
     touchBooster(el.dataset.name); closeSheet(); onPick(el.dataset.name);
   };
@@ -523,7 +520,7 @@ function slotHtml(name, i, side){
   const r = rarityOf(name);
   let used = '';
   if (side==='my' && F.trackUsed) used = `<label class="usedchk" onclick="event.stopPropagation()"><input type="checkbox" data-used="${i}" ${F.used[i]?'checked':''}>used</label>`;
-  return `<div class="slot filled r-${r}" data-side="${side}" data-i="${i}">${esc(name)}<div class="rar">${RLABEL[r]}</div>${used}</div>`;
+  return `<div class="slot filled r-${r}" data-side="${side}" data-i="${i}"><button class="slotX" data-x="${i}" aria-label="Remove">✕</button>${esc(name)}${used}</div>`;
 }
 function renderSlots(){
   $('#mySlots').innerHTML = F.my.map((n,i)=>slotHtml(n,i,'my')).join('');
@@ -531,6 +528,7 @@ function renderSlots(){
 }
 ['#mySlots','#oppSlots'].forEach(id => $(id).addEventListener('click', e => {
   const u = e.target.closest('[data-used]'); if (u) { F.used[+u.dataset.used] = u.checked; return; }
+  const x = e.target.closest('[data-x]'); if (x) { const sl = x.closest('.slot'); F[sl.dataset.side][+x.dataset.x] = null; renderSlots(); return; }
   const s = e.target.closest('.slot'); if (!s) return;
   const side = s.dataset.side, i = +s.dataset.i;
   openPicker(side==='my' ? `My booster ${i+1}` : `Their booster ${i+1}`, side, name => {
@@ -829,6 +827,7 @@ function renderMatchups(){
   }).join('') : `<div class="empty">No matches here yet</div>`;
 }
 $('#cfSlots').addEventListener('click', e => {
+  const x = e.target.closest('[data-x]'); if (x) { CF[+x.dataset.x] = null; renderMatchups(); return; }
   const s = e.target.closest('.slot'); if (!s) return; const i = +s.dataset.i;
   openPicker(`Opponent booster ${i+1}`, 'opp', name => { CF[i] = name; renderMatchups(); });
 });
@@ -875,7 +874,6 @@ function editMatch(m){
 
 /* ===================== BOOSTERS ===================== */
 let rarFilter = 'all', boostSort = load('bi_boostSort2', 'recent');
-$('#segSort').onclick = e => { const b = e.target.closest('button'); if (!b) return; boostSort = b.dataset.v; save('bi_boostSort2', boostSort); renderBoosters(); };
 $('#segRarity').onclick = e => { const b = e.target.closest('button'); if (!b) return; rarFilter = b.dataset.v; renderBoosters(); };
 $('#boostSearch').oninput = () => renderBoosters();
 function boosterUsage(name){
@@ -885,15 +883,13 @@ function boosterUsage(name){
 function renderBoosters(){
   $$('#segRarity button').forEach(b => b.classList.toggle('on', b.dataset.v === rarFilter));
   const q = norm($('#boostSearch').value);
-  $$('#segSort button').forEach(b => b.classList.toggle('on', b.dataset.v === boostSort));
   let list = boosters.filter(b => (rarFilter==='all' || (rarFilter==='manual' ? b.src==='manual' : b.rarity===rarFilter)) && (!q || norm(b.name+' '+b.desc).includes(q)));
-  list = boostSort === 'az' ? list.sort((a,b)=>a.name.localeCompare(b.name)) : boostSort === 'recent' ? list.sort(byRecent) : list.slice().reverse(); // library is kept in the order you added things
+  list = list.sort(byRecent);
   const nUnk = boosters.filter(b=>b.rarity==='unknown').length;
   const counts = RAR.slice(0,4).map(r => `<span class="tc-${r}" style="font-weight:800">${boosters.filter(b=>b.rarity===r).length} ${RLABEL[r]}</span>`).join(' · ');
   $('#boostCount').innerHTML = `${boosters.length} in your library · ${counts}${nUnk ? ` · <span style="font-weight:800;color:var(--text)">${nUnk} with no rarity yet</span>` : ''} · <span style="font-weight:800;color:var(--text)">✍️ ${boosters.filter(b=>b.src==='manual').length} added by you</span>`;
-  $('#boostOut').innerHTML = list.map(b => { const u = boosterUsage(b.name);
-    const stats = [u.mine.n ? `you: ${u.mine.rate??'—'}% in ${u.mine.n}` : '', u.vs.n ? `vs it: ${u.vs.rate??'—'}% in ${u.vs.n}` : ''].filter(Boolean).join(' · ');
-    return `<div class="pick r-${b.rarity}" data-name="${esc(b.name)}"><div><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d">${esc(b.desc)}</div>`:`<div class="d" style="opacity:.6">no description yet · tap to add</div>`}${stats?`<div class="d" style="color:var(--gold)">${stats}</div>`:''}</div><div class="rar tc-${b.rarity}">${RLABEL[b.rarity]}</div></div>`;
+  $('#boostOut').innerHTML = list.map(b => {
+    return `<div class="pick slim r-${b.rarity}" data-name="${esc(b.name)}"><div style="min-width:0"><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d clamp">${esc(b.desc)}</div>`:''}</div></div>`;
   }).join('') || `<div class="empty">${rarFilter==='manual' ? 'Boosters you add by hand show up here' : 'No boosters match'}</div>`;
 }
 $('#boostOut').onclick = e => { const el = e.target.closest('[data-name]'); if (el) { touchBooster(el.dataset.name); editBooster(findBooster(el.dataset.name)); } };
@@ -901,9 +897,8 @@ $('#btnAddBoost').onclick = () => editBooster(null);
 function editBooster(b, onDone, prefillName){
   const isNew = !b; b = b || {name: prefillName || '', rarity:'unknown', desc:''};
   openSheet(isNew ? 'New booster' : 'Edit booster', '', `
-    <button class="btn" id="ebShotBtn">📸 Fill in from a screenshot of this card</button>
+    <button class="btn" id="ebShotBtn">📸 Scan this card</button>
     <input type="file" id="ebShot" accept="image/*" class="hide">
-    <div class="note mt6">In the game, tap the booster so its info screen shows the description, screenshot it, then tap the button above.</div>
     <label class="lbl mt">Name</label><input id="ebName" value="${esc(b.name)}">
     <label class="lbl mt">Rarity</label>
     <div class="seg small" id="ebRar">${RAR.map(r => `<button data-v="${r}" class="${b.rarity===r?'on':''}">${r==='unknown'?'?':RLABEL[r]}</button>`).join('')}</div>
@@ -938,7 +933,7 @@ Return ONLY JSON: {"name":string|null,"rarity":"common"|"rare"|"epic"|"legendary
   $('#ebSave').onclick = () => {
     const name = titleCase($('#ebName').value); if (!name) { toast('Give it a name'); return; }
     const clash = findBooster(name);
-    if (isNew) { if (clash) { toast('That booster already exists'); return; } boosters.push({name, rarity:rar, desc:$('#ebDesc').value.trim(), src:'manual'}); }
+    if (isNew) { if (clash) { toast('That booster already exists'); return; } boosters.push({name, rarity:rar, desc:$('#ebDesc').value.trim(), src:'manual', addedAt: Date.now()}); }
     else {
       if (clash && clash !== b) { toast('Another booster already has that name'); return; }
       if (name !== b.name) { // rename everywhere
@@ -975,7 +970,7 @@ Rules:
     (r.boosters || []).forEach(x => {
       if (!x?.name) return; const ex = findBooster(x.name);
       const rar = RAR.includes(x.rarity) ? x.rarity : null;
-      if (!ex) { boosters.push({name: titleCase(x.name), rarity: rar || 'unknown', desc: (x.description||'').trim(), src:'scan'}); added++; }
+      if (!ex) { boosters.push({name: titleCase(x.name), rarity: rar || 'unknown', desc: (x.description||'').trim(), src:'scan', addedAt: Date.now()}); added++; }
       else { let ch = false; if (rar && ex.rarity !== rar) { ex.rarity = rar; ch = true; } if (x.description && x.description.trim() && ex.desc !== x.description.trim()) { ex.desc = x.description.trim(); ch = true; } if (ch) updated++; }
     });
     persistB(); if (currentView==='boost') renderBoosters(); toast(`🃏 ${added} new, ${updated} updated`);
@@ -1030,7 +1025,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm();
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v9';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
