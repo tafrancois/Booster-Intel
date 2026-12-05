@@ -159,7 +159,15 @@ nav button.on .i{filter:none}
 .mt{margin-top:12px}.mt6{margin-top:6px}
 .hide{display:none!important}
 .preview{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.preview img{height:70px;border-radius:8px;border:1px solid var(--line)}
+.preview img{height:70px;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+#viewer{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.94);display:none}
+#viewer.open{display:block}
+#viewerStrip{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+#viewerStrip::-webkit-scrollbar{display:none}
+.vslide{flex:0 0 100%;height:100%;scroll-snap-align:center;display:flex;align-items:center;justify-content:center;padding:calc(56px + env(safe-area-inset-top)) 10px calc(40px + env(safe-area-inset-bottom))}
+.vslide img{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px}
+#viewerX{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;width:42px;height:42px;border-radius:50%;background:#262626;border:1px solid var(--line);color:var(--text);font-size:18px;font-weight:700}
+#viewerCount{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:var(--muted);font-weight:700;font-size:13px}
 a{color:var(--gold2)}
 .lblrow{display:flex;justify-content:space-between;align-items:center;margin:18px 2px 8px}
 .lbl2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:800}
@@ -342,6 +350,7 @@ details.more[open] summary:before{content:"− "}
 <div class="sheet" id="sheet"><div class="sh"><div class="grab"></div><button class="sheetX" id="sheetX" aria-label="Close">✕</button><h3 id="sheetTitle"></h3><div id="sheetHead"></div></div><div class="sb" id="sheetBody"></div></div>
 <div class="toast" id="toast"></div>
 <div id="vizTip" role="tooltip"></div>
+<div id="viewer" role="dialog" aria-label="Screenshot"><div id="viewerStrip"></div><button id="viewerX" aria-label="Close">✕</button><div id="viewerCount"></div></div>
 <div class="busy" id="busy"><div class="spin"></div><div id="busyMsg">Reading…</div><div id="busyTime" class="note" style="font-size:14px"></div><button class="btn sm" id="busyCancel" style="margin-top:6px">Cancel</button></div>
 
 <script>
@@ -622,20 +631,20 @@ function thinkCfg(m){
   if (/gemini-(3\.[78]-flash|4)/.test(m)) return {thinkingLevel: 'low'}; // these can't go to minimal
   return {thinkingLevel: 'minimal'};
 }
-async function fileToPart(file){
+async function fileToPart(file, max = 2400){
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
-  const max = 1600, s = Math.min(1, max / Math.max(img.width, img.height)); // plenty sharp for game text, much faster to upload
+  const s = Math.min(1, max / Math.max(img.width, img.height)); // near full size so small corner icons and codes stay readable
   const c = document.createElement('canvas'); c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  const data = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+  const data = c.toDataURL('image/jpeg', 0.86).split(',')[1];
   URL.revokeObjectURL(img.src);
   return {inline_data:{mime_type:'image/jpeg', data}};
 }
 let geminiAbort = null;
-async function gemini(prompt, files){
+async function gemini(prompt, files, schema){
   if (!settings.key) { toast('Add your Gemini API key in ⚙️ Settings first'); show('set'); throw new Error('no key'); }
   const parts = [{text: prompt}];
-  for (const f of files) parts.push(await fileToPart(f));
+  for (let i = 0; i < files.length; i++) { if (files.length > 1) parts.push({text: `Image ${i+1}:`}); parts.push(await fileToPart(files[i])); }
   const speed = settings.speed === 'careful' ? 'careful' : 'fast';
   const list = settings.model ? [settings.model] : MODELS[speed];
   const good = settings.lastGood?.[speed];
@@ -645,9 +654,9 @@ async function gemini(prompt, files){
   let lastErr;
   try {
     for (const model of tryModels) {
-      let tc = thinkCfg(model);
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const gc = {temperature:0.1, responseMimeType:'application/json'}; if (tc) gc.thinkingConfig = tc;
+      let tc = thinkCfg(model), useSchema = true;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const gc = {temperature:0.1, responseMimeType:'application/json'}; if (tc) gc.thinkingConfig = tc; if (schema && useSchema) gc.responseSchema = schema;
         let r, j;
         try {
           r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.key)}`,
@@ -664,6 +673,7 @@ async function gemini(prompt, files){
         }
         lastErr = j.error?.message || ('HTTP '+r.status);
         if (r.status === 400 && tc && /think/i.test(lastErr)) { tc = null; continue; } // model didn't like the thinking setting: ask again without it
+        if (r.status === 400 && schema && useSchema && /schema/i.test(lastErr)) { useSchema = false; continue; }
         break;
       }
       const notFound = /not found|not supported|unknown model|does not exist|is not available/i.test(lastErr || '');
@@ -673,24 +683,47 @@ async function gemini(prompt, files){
   throw new Error(lastErr);
 }
 $('#btnShot').onclick = () => $('#shotInput').click();
+let shotURLs = [];
+const S_STR = {type:'STRING', nullable:true}, S_INT = {type:'INTEGER', nullable:true};
+const MATCH_SCHEMA = {type:'OBJECT', properties:{
+  myBoosters:{type:'ARRAY', items:{type:'STRING'}}, oppBoosters:{type:'ARRAY', items:{type:'STRING'}},
+  myScore:S_INT, oppScore:S_INT, oppName:S_STR, oppNum:S_STR, oppTrophies:S_INT, myTrophies:S_INT,
+  rageQuit:{type:'STRING', nullable:true, enum:['none','opp','me']}, result:{type:'STRING', nullable:true, enum:['win','loss','tie']},
+  mode:{type:'STRING', nullable:true, enum:['tournament','regular']},
+  boosterInfo:{type:'ARRAY', items:{type:'OBJECT', properties:{name:{type:'STRING'}, description:S_STR, rarity:{type:'STRING', nullable:true, enum:['common','rare','epic','legendary']}}, required:['name']}}
+}, required:['myBoosters','oppBoosters']};
 $('#shotInput').onchange = async e => {
   const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
-  $('#shotPreview').innerHTML = files.map(f => `<img src="${URL.createObjectURL(f)}">`).join('');
+  shotURLs.forEach(u => URL.revokeObjectURL(u)); shotURLs = files.map(f => URL.createObjectURL(f));
+  $('#shotPreview').innerHTML = shotURLs.map((u, i) => `<img src="${u}" data-i="${i}" alt="Screenshot ${i+1}">`).join('');
   const known = boosters.map(b => b.name).join(', ');
-  const prompt = `These are screenshots from ONE match of the mobile word game "Word Domination". Each player brings up to 3 booster cards.
-${settings.me ? `The app user's in-game username is "${settings.me}". "my" = that player.` : `The app user is usually the player shown at the BOTTOM or LEFT of the screen. "my" = the app user.`}
-Read carefully and return ONLY JSON in this exact shape:
-{"myBoosters":[string],"oppBoosters":[string],"myScore":number|null,"oppScore":number|null,"oppName":string|null,"oppNum":string|null,"oppTrophies":number|null,"myTrophies":number|null,"rageQuit":"none"|"opp"|"me"|null,"result":"win"|"loss"|"tie"|null,"mode":"tournament"|"regular"|null}
+  const prompt = `You are reading screenshots from ONE match of the mobile word game "Word Domination". There are ${files.length} image(s), labeled Image 1, Image 2, and so on. Look at EVERY image; each one may hold different details. Combine everything you find.
+${settings.me ? `The app user's own in-game username is "${settings.me}". Everything about "opp" is the OTHER player.` : `The app user is "me". The OTHER player is "opp".`}
+
+What each kind of screen shows in this game:
+- Friends / "Add friends" / recent opponents / profile screens: a player's username with their 4-digit user code (like #1234 or a 4-digit number under or beside the name). If the user included one of these, it is showing the OPPONENT: put that name in oppName and the 4 digits in oppNum. Trophy counts may appear here too.
+- The game board during play: the user's own boosters are the cards at the BOTTOM of the screen. The OPPONENT's played boosters appear as small cards/icons in the TOP RIGHT corner. Read their names carefully (zoom in on that corner).
+- A booster info popup (the user tapped a booster): it shows the booster's name and a description of what it does. Put every one you see in boosterInfo, copying the description WORD FOR WORD. If that booster sits in the top right (opponent) area or the popup is for an opponent's booster, it also belongs in oppBoosters.
+- The results screen ("YOU WON!" / "YOU LOST"): the two final scores, e.g. "1525 vs 1480". The user's score is the one on the user's side (usually the first/left one). result = "win" if it says the user won.
+
 Rules:
-- Booster names must be copied exactly as written on the cards. Known booster names (prefer these spellings when they match): ${known}
-- oppNum: the opponent's 4-digit user number shown by their name (often like #1234), digits only.
-- If a value is not visible, use null (or [] for boosters). Never guess numbers.
-- rageQuit: "opp" if the screen says the opponent left/resigned/forfeited, "me" if the user did.
-- mode: "tournament" only if the screen clearly shows a tournament.`;
-  busy(true, 'Gemini is reading your match…');
+- Booster names exactly as printed. Known booster names (use these spellings when they match): ${known}
+- oppNum: digits only, 4 digits.
+- rageQuit: "opp" if a screen says the opponent left, resigned or forfeited; "me" if the user did; otherwise "none".
+- mode: "tournament" only if a screen clearly shows a tournament.
+- If something truly is not visible in any image, use null (or [] for lists). Never invent numbers or names.`;
+  busy(true, `Gemini is reading ${files.length > 1 ? files.length + ' screenshots' : 'your match'}…`);
   try {
-    const r = await gemini(prompt, files);
-    const fill = (arr) => { const out = (arr||[]).filter(Boolean).slice(0,3).map(n => ensureBooster(n)); while (out.length < 3) out.push(null); return out; };
+    const r = await gemini(prompt, files, MATCH_SCHEMA);
+    // booster names + descriptions from tapped popups go into your library
+    let descs = 0;
+    (r.boosterInfo || []).forEach(x => {
+      if (!x?.name) return; const name = ensureBooster(x.name, x.rarity); const b = findBooster(name);
+      if (x.description && x.description.trim() && b.desc !== x.description.trim()) { b.desc = x.description.trim(); descs++; }
+      if (x.rarity && RAR.includes(x.rarity) && b.rarity === 'unknown') b.rarity = x.rarity;
+    });
+    persistB();
+    const fill = (arr) => { const out = [...new Set((arr||[]).filter(Boolean))].slice(0,3).map(n => ensureBooster(n)); while (out.length < 3) out.push(null); return out; };
     if (r.myBoosters?.length) { F.my = fill(r.myBoosters); F.used = [true,true,true]; }
     if (r.oppBoosters?.length) F.opp = fill(r.oppBoosters);
     [...F.my, ...F.opp].filter(Boolean).forEach(touchBooster);
@@ -704,10 +737,29 @@ Rules:
     if (r.mode) F.mode = r.mode;
     F.resultManual = false; autoResult();
     if (!F.result && r.result) F.result = r.result;
-    renderForm(); toast('✨ Filled in. Check it over, then save');
+    renderForm();
+    // say what it found and what it missed
+    const nOpp = F.opp.filter(Boolean).length;
+    const got = [r.oppName && 'their name', r.oppNum && 'their #', nOpp && `${nOpp} of their boosters`, (r.myScore != null && r.oppScore != null) && 'the score', descs && `${descs} description${descs > 1 ? 's' : ''}`].filter(Boolean);
+    const miss = [!r.oppName && 'their name', !r.oppNum && 'their #', !nOpp && 'their boosters', (r.myScore == null || r.oppScore == null) && 'the score'].filter(Boolean);
+    toast(`✨ Got ${got.length ? got.join(', ') : 'nothing new'}${miss.length ? `<br><span style="font-weight:500;color:var(--muted)">Missed ${miss.join(', ')}. Fill those in, or try 🎯 Careful in Settings</span>` : ''}`, 6500);
   } catch(err) { if (err.message === 'cancelled') toast('Cancelled'); else if (err.message !== 'no key') toast('⚠️ Gemini: ' + esc(err.message), 6000); }
   busy(false);
 };
+
+/* ---------- tap a screenshot to see it big ---------- */
+function openViewer(start){
+  const v = $('#viewer'), strip = $('#viewerStrip');
+  strip.innerHTML = shotURLs.map((u, i) => `<div class="vslide"><img src="${u}" alt="Screenshot ${i+1}"></div>`).join('');
+  $('#viewerCount').textContent = shotURLs.length > 1 ? `${start+1} / ${shotURLs.length}` : '';
+  v.classList.add('open'); document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => { strip.scrollLeft = start * strip.clientWidth; });
+}
+function closeViewer(){ $('#viewer').classList.remove('open'); document.body.style.overflow = ''; }
+$('#shotPreview').onclick = e => { const im = e.target.closest('img'); if (im) openViewer(+im.dataset.i); };
+$('#viewerX').onclick = closeViewer;
+$('#viewerStrip').addEventListener('scroll', () => { const st = $('#viewerStrip'); if (shotURLs.length > 1) $('#viewerCount').textContent = `${Math.round(st.scrollLeft / st.clientWidth) + 1} / ${shotURLs.length}`; }, {passive:true});
+$('#viewerStrip').onclick = e => { if (!e.target.closest('img')) closeViewer(); };
 
 $('#busyCancel').onclick = () => geminiAbort?.abort('cancel');
 
@@ -1187,7 +1239,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v13';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
