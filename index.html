@@ -155,6 +155,7 @@ details.more summary::-webkit-details-marker{display:none}
 details.more summary:before{content:"＋ "}
 details.more[open] summary:before{content:"− "}
 #v-log .slot{min-height:60px}
+.pfx{position:relative}.pfx span{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--gold);font-weight:800;font-size:14px;pointer-events:none}.pfx input{padding-left:30px}
 
 </style>
 </head>
@@ -186,8 +187,9 @@ details.more[open] summary:before{content:"− "}
 
   <div class="lblrow"><span class="lbl2">Them</span></div>
   <div class="row" style="gap:8px">
-    <input id="fOppName" placeholder="username" autocomplete="off" list="oppNames" style="flex:2">
-    <input id="fOppTrophies" inputmode="numeric" placeholder="🏆" style="flex:1">
+    <input id="fOppName" placeholder="username" autocomplete="off" list="oppNames" style="flex:2.2;min-width:0">
+    <div class="pfx" style="flex:1;min-width:0"><span>#</span><input id="fOppNum" inputmode="numeric" placeholder="0000" maxlength="5"></div>
+    <div class="pfx" style="flex:1;min-width:0"><span>🏆</span><input id="fOppTrophies" inputmode="numeric" placeholder="—"></div>
   </div>
   <datalist id="oppNames"></datalist>
   <div class="grid3 mt6" id="oppSlots"></div>
@@ -350,6 +352,8 @@ const RAR = ['common','rare','epic','legendary','unknown'];
 const RLABEL = {common:'Common',rare:'Rare',epic:'Epic',legendary:'Legendary',unknown:'No rarity'};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const num = v => { if (v===''||v==null) return null; const n = Number(String(v).replace(/[^0-9.\-]/g,'')); return isFinite(n) ? n : null; };
+const cleanNum = v => { const d = String(v ?? '').replace(/\D/g,''); return d ? d.padStart(4,'0').slice(-4) : ''; };
+const who = m => (m.oppName || '?') + (m.oppNum ? ' #' + m.oppNum : '');
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 
 function findBooster(name){ const k = norm(name); return boosters.find(b => norm(b.name) === k); }
@@ -479,7 +483,7 @@ function openPicker(title, side, onPick){
 let F;
 function blankForm(){
   return {mode:'regular', bot:false, my:[null,null,null], trackUsed:false, used:[true,true,true], opp:[null,null,null],
-    oppName:'', oppTrophies:'', myTrophies:'', myScore:'', oppScore:'', quit:'none', quitRound:null,
+    oppName:'', oppNum:'', oppTrophies:'', myTrophies:'', myScore:'', oppScore:'', quit:'none', quitRound:null,
     result:null, resultManual:false, notes:'', ts:localNow(), editingId:null};
 }
 F = blankForm();
@@ -493,7 +497,12 @@ function segBind(id, key, after){
 segBind('#segMode','mode'); segBind('#segQuit','quit', autoResult); segBind('#segRound','quitRound'); segBind('#segResult','result');
 
 const bindInput = (id, key, after) => $(id).addEventListener('input', e => { F[key] = e.target.value; after && after(); });
-bindInput('#fOppName','oppName'); bindInput('#fOppTrophies','oppTrophies'); bindInput('#fMyTrophies','myTrophies');
+bindInput('#fOppName','oppName', () => {
+  // known player? fill in their number for you
+  if (F.oppNum) return; const nums = [...new Set(matches.filter(m => m.oppName && m.oppName.toLowerCase() === F.oppName.trim().toLowerCase() && m.oppNum).map(m => m.oppNum))];
+  if (nums.length === 1) { F.oppNum = nums[0]; $('#fOppNum').value = nums[0]; }
+});
+bindInput('#fOppNum','oppNum'); bindInput('#fOppTrophies','oppTrophies'); bindInput('#fMyTrophies','myTrophies');
 bindInput('#fMyScore','myScore', ()=>{autoResult(); renderResultSeg();}); bindInput('#fOppScore','oppScore', ()=>{autoResult(); renderResultSeg();});
 bindInput('#fNotes','notes'); bindInput('#fTs','ts');
 $('#fBot').onchange = e => F.bot = e.target.checked;
@@ -537,7 +546,7 @@ function renderForm(){
   $('#quitRoundWrap').classList.toggle('hide', F.quit === 'none');
   renderResultSeg();
   $('#fBot').checked = F.bot; $('#fTrackUsed').checked = F.trackUsed;
-  $('#fOppName').value = F.oppName; $('#fOppTrophies').value = F.oppTrophies; $('#fMyTrophies').value = F.myTrophies;
+  $('#fOppName').value = F.oppName; $('#fOppNum').value = F.oppNum; $('#fOppTrophies').value = F.oppTrophies; $('#fMyTrophies').value = F.myTrophies;
   $('#fMyScore').value = F.myScore; $('#fOppScore').value = F.oppScore; $('#fNotes').value = F.notes; $('#fTs').value = F.ts;
   $('#editBanner').classList.toggle('hide', !F.editingId);
   $('#btnSave').textContent = F.editingId ? 'Update match' : 'Save match';
@@ -561,7 +570,7 @@ $('#btnSave').onclick = () => {
   const m = {
     id: F.editingId || uid(), ts: F.ts ? new Date(F.ts).toISOString() : new Date().toISOString(),
     mode: F.mode, bot: !!F.bot, my, myUsed, opp: F.opp.filter(Boolean),
-    oppName: F.oppName.trim(), oppTrophies: num(F.oppTrophies), myTrophies: num(F.myTrophies),
+    oppName: F.oppName.trim(), oppNum: cleanNum(F.oppNum), oppTrophies: num(F.oppTrophies), myTrophies: num(F.myTrophies),
     myScore: num(F.myScore), oppScore: num(F.oppScore), quit: F.quit, quitRound: F.quit==='none' ? null : F.quitRound,
     result: F.result, notes: F.notes.trim()
   };
@@ -650,9 +659,10 @@ $('#shotInput').onchange = async e => {
   const prompt = `These are screenshots from ONE match of the mobile word game "Word Domination". Each player brings up to 3 booster cards.
 ${settings.me ? `The app user's in-game username is "${settings.me}". "my" = that player.` : `The app user is usually the player shown at the BOTTOM or LEFT of the screen. "my" = the app user.`}
 Read carefully and return ONLY JSON in this exact shape:
-{"myBoosters":[string],"oppBoosters":[string],"myScore":number|null,"oppScore":number|null,"oppName":string|null,"oppTrophies":number|null,"myTrophies":number|null,"rageQuit":"none"|"opp"|"me"|null,"result":"win"|"loss"|"tie"|null,"mode":"tournament"|"regular"|null}
+{"myBoosters":[string],"oppBoosters":[string],"myScore":number|null,"oppScore":number|null,"oppName":string|null,"oppNum":string|null,"oppTrophies":number|null,"myTrophies":number|null,"rageQuit":"none"|"opp"|"me"|null,"result":"win"|"loss"|"tie"|null,"mode":"tournament"|"regular"|null}
 Rules:
 - Booster names must be copied exactly as written on the cards. Known booster names (prefer these spellings when they match): ${known}
+- oppNum: the opponent's 4-digit user number shown by their name (often like #1234), digits only.
 - If a value is not visible, use null (or [] for boosters). Never guess numbers.
 - rageQuit: "opp" if the screen says the opponent left/resigned/forfeited, "me" if the user did.
 - mode: "tournament" only if the screen clearly shows a tournament.`;
@@ -666,6 +676,7 @@ Rules:
     if (r.myScore != null) F.myScore = String(r.myScore);
     if (r.oppScore != null) F.oppScore = String(r.oppScore);
     if (r.oppName) F.oppName = r.oppName;
+    if (r.oppNum) F.oppNum = cleanNum(r.oppNum);
     if (r.oppTrophies != null) F.oppTrophies = String(r.oppTrophies);
     if (r.myTrophies != null) F.myTrophies = String(r.myTrophies);
     if (r.rageQuit && r.rageQuit !== 'none') F.quit = r.rageQuit;
@@ -730,9 +741,9 @@ function renderStats(){
   const worst = lossS.slice().sort((a,b)=>(b.oppScore/b.myScore)-(a.oppScore/a.myScore))[0];
   if (big || close || worst) {
     h += `<h2>Highlights</h2><div class="card">`;
-    if (big) h += `<div class="stat"><div class="top"><div><b>👑 Biggest blowout</b><div class="margin">${big.myScore}–${big.oppScore} vs ${esc(big.oppName||'?')} · ${marginText(big)}</div></div></div></div>`;
-    if (close) h += `<div class="stat"><div class="top"><div><b>😩 Closest loss</b><div class="margin">${close.myScore}–${close.oppScore} vs ${esc(close.oppName||'?')} · lost by ${close.oppScore-close.myScore}</div></div></div></div>`;
-    if (worst && worst !== close) h += `<div class="stat"><div class="top"><div><b>💀 Worst beatdown</b><div class="margin">${worst.myScore}–${worst.oppScore} vs ${esc(worst.oppName||'?')} · ${marginText(worst)}</div></div></div></div>`;
+    if (big) h += `<div class="stat"><div class="top"><div><b>👑 Biggest blowout</b><div class="margin">${big.myScore}–${big.oppScore} vs ${esc(who(big))} · ${marginText(big)}</div></div></div></div>`;
+    if (close) h += `<div class="stat"><div class="top"><div><b>😩 Closest loss</b><div class="margin">${close.myScore}–${close.oppScore} vs ${esc(who(close))} · lost by ${close.oppScore-close.myScore}</div></div></div></div>`;
+    if (worst && worst !== close) h += `<div class="stat"><div class="top"><div><b>💀 Worst beatdown</b><div class="margin">${worst.myScore}–${worst.oppScore} vs ${esc(who(worst))} · ${marginText(worst)}</div></div></div></div>`;
     h += `</div>`;
   }
 
@@ -781,7 +792,7 @@ function renderStats(){
   }
 
   // opponents
-  const ops = [...groupBy(L.filter(m=>m.oppName), m => m.oppName)].filter(([k,l]) => l.length >= 2).sort((a,b)=>b[1].length-a[1].length).slice(0,10);
+  const ops = [...groupBy(L.filter(m=>m.oppName), m => who(m))].filter(([k,l]) => l.length >= 2).sort((a,b)=>b[1].length-a[1].length).slice(0,10);
   if (ops.length) {
     h += `<h2>Repeat opponents</h2><div class="card">` + ops.map(([k,l]) => { const r = rec(l); const tr = l.map(m=>m.oppTrophies).filter(x=>x!=null).pop();
       return `<div class="stat"><div class="top"><div><b>${esc(k)}</b><div class="margin">${tr!=null?`🏆 ${tr} · `:''}${l.length} games</div></div>${recHtml(r)}</div></div>`; }).join('') + `</div>`;
@@ -831,7 +842,7 @@ function matchCard(m){
   return `<div class="card match" data-id="${m.id}">
     <div class="hd"><div>${badges}</div>${score}</div>
     <div class="chips">${m.my.map(b => chip(b, isUsed(m,b)?'':'benched')).join('')}</div>
-    <div class="vs">VS ${esc(m.oppName||'')}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
+    <div class="vs">VS ${esc(m.oppName||'')}${m.oppNum?` <span style="color:var(--muted)">#${esc(m.oppNum)}</span>`:''}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
     <div class="chips">${m.opp.length ? m.opp.map(b=>chip(b)).join('') : '<span class="note">boosters not logged</span>'}</div>
     <div class="margin">${fmtDate(m.ts)}${marginText(m) ? ' · ' + marginText(m) : ''}</div>
     ${m.notes ? `<div class="note mt6">“${esc(m.notes)}”</div>` : ''}
@@ -839,7 +850,7 @@ function matchCard(m){
 }
 function renderHistory(){
   const q = norm($('#histSearch').value);
-  const list = matches.slice().reverse().filter(m => !q || norm([m.oppName, m.notes, ...m.my, ...m.opp].join(' ')).includes(q));
+  const list = matches.slice().reverse().filter(m => !q || norm([m.oppName, m.oppNum, m.notes, ...m.my, ...m.opp].join(' ')).includes(q));
   $('#histOut').innerHTML = list.length ? list.map(matchCard).join('') : `<div class="empty">${matches.length ? 'Nothing matches that search' : 'No games logged yet'}</div>`;
 }
 $('#histSearch').oninput = renderHistory;
@@ -854,7 +865,7 @@ function editMatch(m){
   const d = new Date(m.ts); d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
   F = Object.assign(blankForm(), {
     mode:m.mode, bot:m.bot, my:pad(m.my), opp:pad(m.opp), trackUsed: !!m.myUsed,
-    used: pad(m.my).map(b => b ? isUsed(m,b) : true), oppName:m.oppName||'', oppTrophies:m.oppTrophies??'', myTrophies:m.myTrophies??'',
+    used: pad(m.my).map(b => b ? isUsed(m,b) : true), oppName:m.oppName||'', oppNum:m.oppNum||'', oppTrophies:m.oppTrophies??'', myTrophies:m.myTrophies??'',
     myScore:m.myScore??'', oppScore:m.oppScore??'', quit:m.quit||'none', quitRound:m.quitRound||null, result:m.result, resultManual:true,
     notes:m.notes||'', ts:d.toISOString().slice(0,16), editingId:m.id
   });
@@ -1004,9 +1015,9 @@ $('#importInput').onchange = async e => {
   } catch(err) { toast('⚠️ ' + esc(err.message)); }
 };
 $('#btnCsv').onclick = () => {
-  const cols = ['date','mode','bot','my_boosters','my_used','opp_name','opp_trophies','opp_boosters','my_score','opp_score','margin_pct','rage_quit','quit_round','result','my_trophies','notes'];
+  const cols = ['date','mode','bot','my_boosters','my_used','opp_name','opp_number','opp_trophies','opp_boosters','my_score','opp_score','margin_pct','rage_quit','quit_round','result','my_trophies','notes'];
   const q = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
-  const rows = matches.map(m => [m.ts, m.mode, m.bot?'yes':'no', m.my.join(' | '), (m.myUsed||m.my).join(' | '), m.oppName, m.oppTrophies, m.opp.join(' | '), m.myScore, m.oppScore,
+  const rows = matches.map(m => [m.ts, m.mode, m.bot?'yes':'no', m.my.join(' | '), (m.myUsed||m.my).join(' | '), m.oppName, m.oppNum, m.oppTrophies, m.opp.join(' | '), m.myScore, m.oppScore,
     (m.myScore!=null && m.oppScore) ? Math.round((m.myScore-m.oppScore)/m.oppScore*100) : '', m.quit, m.quitRound, m.result, m.myTrophies, m.notes].map(q).join(','));
   download(`booster-intel-matches-${new Date().toISOString().slice(0,10)}.csv`, [cols.join(','), ...rows].join('\n'), 'text/csv');
 };
@@ -1019,7 +1030,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm();
-const APP_VERSION = 'v7';
+const APP_VERSION = 'v8';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
