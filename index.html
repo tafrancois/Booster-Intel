@@ -160,7 +160,7 @@ details.more summary::-webkit-details-marker{display:none}
 details.more summary:before{content:"＋ "}
 details.more[open] summary:before{content:"− "}
 #v-log .slot{min-height:60px}
-.pfx{position:relative}.pfx span{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--gold);font-weight:800;font-size:14px;pointer-events:none}.pfx input{padding-left:30px}
+.pfx{position:relative}.pfx span{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--gold);font-weight:800;font-size:14px;pointer-events:none}.pfx input{padding-left:28px;padding-right:6px;letter-spacing:.02em}
 
 </style>
 </head>
@@ -192,9 +192,9 @@ details.more[open] summary:before{content:"− "}
 
   <div class="lblrow"><span class="lbl2">Them</span></div>
   <div class="row" style="gap:8px">
-    <input id="fOppName" placeholder="username" autocomplete="off" list="oppNames" style="flex:2.2;min-width:0">
-    <div class="pfx" style="flex:1;min-width:0"><span>#</span><input id="fOppNum" inputmode="numeric" placeholder="0000" maxlength="5"></div>
-    <div class="pfx" style="flex:1;min-width:0"><span>🏆</span><input id="fOppTrophies" inputmode="numeric" placeholder="—"></div>
+    <input id="fOppName" placeholder="username" autocomplete="off" list="oppNames" style="flex:1;min-width:0">
+    <div class="pfx" style="flex:0 0 96px"><span>#</span><input id="fOppNum" inputmode="numeric" placeholder="0000" maxlength="5"></div>
+    <div class="pfx" style="flex:0 0 96px"><span>🏆</span><input id="fOppTrophies" inputmode="numeric" placeholder="—"></div>
   </div>
   <datalist id="oppNames"></datalist>
   <div class="grid3 mt6" id="oppSlots"></div>
@@ -1025,7 +1025,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm();
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
