@@ -25,7 +25,7 @@ html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-sys
 body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;z-index:20;background:rgba(10,10,10,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
 header .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(145deg,var(--gold2),var(--gold));color:#0a0a0a;font-weight:900;display:grid;place-items:center;font-size:17px;box-shadow:0 0 14px rgba(212,175,55,.35)}
-header h1{margin:0;font-size:17px;letter-spacing:.18em;text-transform:uppercase;font-weight:800}
+header h1{margin:0;white-space:nowrap;font-size:17px;letter-spacing:.18em;text-transform:uppercase;font-weight:800}
 header h1 span{color:var(--gold)}
 main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
 .view{display:none}.view.active{display:block}
@@ -45,6 +45,8 @@ textarea{min-height:64px;resize:vertical}
 .seg button{flex:1;background:none;border:0;color:var(--muted);padding:10px 6px;border-radius:9px;font-weight:700;font-size:14px;font-family:inherit}
 .seg button.on{background:linear-gradient(145deg,var(--gold2),var(--gold));color:#0a0a0a}
 .seg.small button{padding:7px 4px;font-size:12.5px}
+.seg.scrollx{overflow-x:auto;scrollbar-width:none}.seg.scrollx::-webkit-scrollbar{display:none}
+.seg.scrollx button{flex:0 0 auto;padding:7px 12px;white-space:nowrap}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer;width:100%}
 .btn.primary{background:linear-gradient(145deg,var(--gold2),var(--gold));color:#0a0a0a;border:0;box-shadow:0 4px 18px rgba(212,175,55,.25)}
 .btn.ghost{background:none}
@@ -145,7 +147,7 @@ a{color:var(--gold2)}
 <body>
 <header>
   <div class="logo">W</div>
-  <h1>Booster <span>Intel</span></h1>
+  <h1>Booster <span>Intel</span></h1><span id="ver" style="margin-left:auto;font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.08em"></span>
 </header>
 
 <main>
@@ -271,8 +273,8 @@ a{color:var(--gold2)}
     <input id="boostSearch" placeholder="Search boosters…">
     <button class="btn" id="btnAddBoost" style="flex:0 0 auto;width:auto">＋ Add</button>
   </div>
-  <div class="seg small mt" id="segRarity">
-    <button data-v="all">All</button><button data-v="unknown">None</button><button data-v="common">Common</button><button data-v="rare">Rare</button><button data-v="epic">Epic</button><button data-v="legendary">Legend</button>
+  <div class="seg small mt scrollx" id="segRarity">
+    <button data-v="all">All</button><button data-v="manual">✍️ Added by me</button><button data-v="unknown">No rarity</button><button data-v="common">Common</button><button data-v="rare">Rare</button><button data-v="epic">Epic</button><button data-v="legendary">Legendary</button>
   </div>
   <div class="seg small mt6" id="segSort"><button data-v="new">🆕 Newest first</button><button data-v="az">A–Z</button></div>
   <div id="boostCount" class="note mt"></div>
@@ -307,7 +309,9 @@ a{color:var(--gold2)}
     <div class="note mt6" id="dataNote"></div>
   </div>
   <h2>Danger zone</h2>
-  <button class="btn danger" id="btnWipe">Delete all matches</button>
+  <button class="btn" id="btnForce">🔄 Force update the app</button>
+  <div class="note mt6" id="verNote"></div>
+  <button class="btn danger mt" id="btnWipe">Delete all matches</button>
 </section>
 </main>
 
@@ -338,6 +342,7 @@ const SEED = [
 ];
 let boosters = load(LS.b, null);
 if (!boosters) { boosters = SEED.map(([name,rarity]) => ({name, rarity, desc:''})); save(LS.b, boosters); }
+boosters.forEach(b => { if (!b.src) b.src = SEED.some(([n]) => n === b.name) ? 'starter' : 'manual'; });
 let matches = load(LS.m, []);
 let settings = Object.assign({key:'', model:'gemini-3.6-flash', me:''}, load(LS.s, {}));
 const persistB = () => save(LS.b, boosters);
@@ -360,7 +365,7 @@ function rarityOf(name){ const b = findBooster(name); return b ? b.rarity : 'unk
 function ensureBooster(name, rarity){
   if (!name || !String(name).trim()) return null;
   let b = findBooster(name);
-  if (!b) { b = {name: titleCase(name), rarity: RAR.includes(rarity) ? rarity : 'unknown', desc:''}; boosters.push(b); persistB(); }
+  if (!b) { b = {name: titleCase(name), rarity: RAR.includes(rarity) ? rarity : 'unknown', desc:'', src:'scan'}; boosters.push(b); persistB(); }
   return b.name;
 }
 function chip(name, extraCls=''){ const r = rarityOf(name); return `<span class="chip r-${r} ${extraCls}">${esc(name)}</span>`; }
@@ -842,15 +847,15 @@ function renderBoosters(){
   $$('#segRarity button').forEach(b => b.classList.toggle('on', b.dataset.v === rarFilter));
   const q = norm($('#boostSearch').value);
   $$('#segSort button').forEach(b => b.classList.toggle('on', b.dataset.v === boostSort));
-  let list = boosters.filter(b => (rarFilter==='all' || b.rarity===rarFilter) && (!q || norm(b.name+' '+b.desc).includes(q)));
+  let list = boosters.filter(b => (rarFilter==='all' || (rarFilter==='manual' ? b.src==='manual' : b.rarity===rarFilter)) && (!q || norm(b.name+' '+b.desc).includes(q)));
   list = boostSort === 'az' ? list.sort((a,b)=>a.name.localeCompare(b.name)) : list.slice().reverse(); // library is kept in the order you added things
   const nUnk = boosters.filter(b=>b.rarity==='unknown').length;
   const counts = RAR.slice(0,4).map(r => `<span class="tc-${r}" style="font-weight:800">${boosters.filter(b=>b.rarity===r).length} ${RLABEL[r]}</span>`).join(' · ');
-  $('#boostCount').innerHTML = `${boosters.length} in your library · ${counts}${nUnk ? ` · <span style="font-weight:800;color:var(--text)">${nUnk} with no rarity yet</span>` : ''}`;
+  $('#boostCount').innerHTML = `${boosters.length} in your library · ${counts}${nUnk ? ` · <span style="font-weight:800;color:var(--text)">${nUnk} with no rarity yet</span>` : ''} · <span style="font-weight:800;color:var(--text)">✍️ ${boosters.filter(b=>b.src==='manual').length} added by you</span>`;
   $('#boostOut').innerHTML = list.map(b => { const u = boosterUsage(b.name);
     const stats = [u.mine.n ? `you: ${u.mine.rate??'—'}% in ${u.mine.n}` : '', u.vs.n ? `vs it: ${u.vs.rate??'—'}% in ${u.vs.n}` : ''].filter(Boolean).join(' · ');
     return `<div class="pick r-${b.rarity}" data-name="${esc(b.name)}"><div><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d">${esc(b.desc)}</div>`:`<div class="d" style="opacity:.6">no description yet · tap to add</div>`}${stats?`<div class="d" style="color:var(--gold)">${stats}</div>`:''}</div><div class="rar tc-${b.rarity}">${RLABEL[b.rarity]}</div></div>`;
-  }).join('') || `<div class="empty">No boosters match</div>`;
+  }).join('') || `<div class="empty">${rarFilter==='manual' ? 'Boosters you add by hand show up here' : 'No boosters match'}</div>`;
 }
 $('#boostOut').onclick = e => { const el = e.target.closest('[data-name]'); if (el) editBooster(findBooster(el.dataset.name)); };
 $('#btnAddBoost').onclick = () => editBooster(null);
@@ -894,7 +899,7 @@ Return ONLY JSON: {"name":string|null,"rarity":"common"|"rare"|"epic"|"legendary
   $('#ebSave').onclick = () => {
     const name = titleCase($('#ebName').value); if (!name) { toast('Give it a name'); return; }
     const clash = findBooster(name);
-    if (isNew) { if (clash) { toast('That booster already exists'); return; } boosters.push({name, rarity:rar, desc:$('#ebDesc').value.trim()}); }
+    if (isNew) { if (clash) { toast('That booster already exists'); return; } boosters.push({name, rarity:rar, desc:$('#ebDesc').value.trim(), src:'manual'}); }
     else {
       if (clash && clash !== b) { toast('Another booster already has that name'); return; }
       if (name !== b.name) { // rename everywhere
@@ -931,7 +936,7 @@ Rules:
     (r.boosters || []).forEach(x => {
       if (!x?.name) return; const ex = findBooster(x.name);
       const rar = RAR.includes(x.rarity) ? x.rarity : null;
-      if (!ex) { boosters.push({name: titleCase(x.name), rarity: rar || 'unknown', desc: (x.description||'').trim()}); added++; }
+      if (!ex) { boosters.push({name: titleCase(x.name), rarity: rar || 'unknown', desc: (x.description||'').trim(), src:'scan'}); added++; }
       else { let ch = false; if (rar && ex.rarity !== rar) { ex.rarity = rar; ch = true; } if (x.description && x.description.trim() && ex.desc !== x.description.trim()) { ex.desc = x.description.trim(); ch = true; } if (ch) updated++; }
     });
     persistB(); if (currentView==='boost') renderBoosters(); toast(`🃏 ${added} new, ${updated} updated`);
@@ -943,6 +948,7 @@ Rules:
 /* ===================== SETTINGS ===================== */
 function renderSettings(){
   $('#sKey').value = settings.key; $('#sModel').value = settings.model; $('#sMe').value = settings.me;
+  $('#verNote').textContent = `You're on ${APP_VERSION}. Your matches and boosters stay put when you update.`;
   $('#dataNote').textContent = `${matches.length} matches · ${boosters.length} boosters saved on this device.`;
 }
 $('#btnSaveSet').onclick = () => { settings.key = $('#sKey').value.trim(); settings.model = $('#sModel').value.trim() || 'gemini-3.6-flash'; settings.me = $('#sMe').value.trim(); save(LS.s, settings); toast('Settings saved ✨'); };
@@ -975,11 +981,27 @@ $('#btnCsv').onclick = () => {
     (m.myScore!=null && m.oppScore) ? Math.round((m.myScore-m.oppScore)/m.oppScore*100) : '', m.quit, m.quitRound, m.result, m.myTrophies, m.notes].map(q).join(','));
   download(`booster-intel-matches-${new Date().toISOString().slice(0,10)}.csv`, [cols.join(','), ...rows].join('\n'), 'text/csv');
 };
+$('#btnForce').onclick = async () => {
+  busy(true, 'Grabbing the newest version…');
+  try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch(e) {}
+  location.replace(location.pathname + '?v=' + Date.now());
+};
 $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster library stays. This can’t be undone.') && confirm('For real? Last chance 😬')) { matches = []; persistM(); renderSettings(); toast('All matches deleted'); } };
 
 /* ===================== BOOT ===================== */
 renderForm();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+const APP_VERSION = 'v5';
+$('#ver').textContent = APP_VERSION;
+if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => {
+    reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(()=>{}); });
+  }).catch(()=>{});
+  // when a new version takes over, reload once so you see it right away
+  let reloaded = false; const hadOld = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !hadOld) return; reloaded = true; location.reload(); });
+}
 </script>
 </body>
 </html>
