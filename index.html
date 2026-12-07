@@ -222,7 +222,7 @@ details.more[open] summary:before{content:"− "}
   <div class="lblrow"><span class="lbl2">Them</span></div>
   <div class="row" style="gap:8px">
     <input id="fOppName" placeholder="username" autocomplete="off" list="oppNames" style="flex:1;min-width:0">
-    <div class="pfx" style="flex:0 0 96px"><span>#</span><input id="fOppNum" inputmode="numeric" placeholder="0000" maxlength="5"></div>
+    <div class="pfx" style="flex:0 0 104px"><span>#</span><input id="fOppNum" inputmode="numeric" placeholder="0000" maxlength="7"></div>
     <div class="pfx" style="flex:0 0 96px"><span>🏆</span><input id="fOppTrophies" inputmode="numeric" placeholder="—"></div>
   </div>
   <datalist id="oppNames"></datalist>
@@ -245,6 +245,9 @@ details.more[open] summary:before{content:"− "}
   <div class="seg" id="segResult"><button data-v="win">🏆 Win</button><button data-v="loss">💀 Loss</button><button data-v="tie">Tie</button></div>
   <div id="resultHint" class="hide"></div>
 
+  <div class="lblrow"><span class="lbl2">📝 Notes</span></div>
+  <textarea id="fNotes" rows="2" placeholder="Anything worth remembering?" style="min-height:58px"></textarea>
+
   <details class="more mt">
     <summary>More details</summary>
     <label class="chiptog mt6"><input type="checkbox" id="fTrackUsed"><span>Mark which boosters I didn't use</span></label>
@@ -252,8 +255,6 @@ details.more[open] summary:before{content:"− "}
       <div><label class="lbl">My trophies</label><input id="fMyTrophies" inputmode="numeric" placeholder="optional"></div>
       <div><label class="lbl">When</label><input id="fTs" type="datetime-local"></div>
     </div>
-    <label class="lbl mt">Notes</label>
-    <textarea id="fNotes" placeholder="optional"></textarea>
     <button class="linkbtn mt" id="btnClear" style="color:var(--danger)">Clear form</button>
   </details>
 
@@ -384,7 +385,7 @@ const RAR = ['common','rare','epic','legendary','unknown'];
 const RLABEL = {common:'Common',rare:'Rare',epic:'Epic',legendary:'Legendary',unknown:'No rarity'};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const num = v => { if (v===''||v==null) return null; const n = Number(String(v).replace(/[^0-9.\-]/g,'')); return isFinite(n) ? n : null; };
-const cleanNum = v => { const d = String(v ?? '').replace(/\D/g,''); return d ? d.padStart(4,'0').slice(-4) : ''; };
+const cleanNum = v => String(v ?? '').replace(/\D/g,'').slice(0, 7);
 const who = m => (m.oppName || '?') + (m.oppNum ? ' #' + m.oppNum : '');
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 
@@ -577,7 +578,8 @@ function renderForm(){
   renderResultSeg();
   $('#fBot').checked = F.bot; $('#fTrackUsed').checked = F.trackUsed;
   $('#fOppName').value = F.oppName; $('#fOppNum').value = F.oppNum; $('#fOppTrophies').value = F.oppTrophies; $('#fMyTrophies').value = F.myTrophies;
-  $('#fMyScore').value = F.myScore; $('#fOppScore').value = F.oppScore; $('#fNotes').value = F.notes; $('#fTs').value = F.ts;
+  $('#fMyScore').value = F.myScore; $('#fOppScore').value = F.oppScore; $('#fNotes').value = F.notes;
+  $('#fNotes').placeholder = F.quit === 'me' ? 'Why did you rage quit?' : F.quit === 'opp' ? 'Why do you think they quit?' : 'Anything worth remembering?'; $('#fTs').value = F.ts;
   $('#editBanner').classList.toggle('hide', !F.editingId);
   $('#btnSave').textContent = F.editingId ? 'Update match' : 'Save match';
   $('#oppNames').innerHTML = [...new Set(matches.map(m=>m.oppName).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
@@ -687,7 +689,7 @@ let shotURLs = [];
 const S_STR = {type:'STRING', nullable:true}, S_INT = {type:'INTEGER', nullable:true};
 const MATCH_SCHEMA = {type:'OBJECT', properties:{
   myBoosters:{type:'ARRAY', items:{type:'STRING'}}, oppBoosters:{type:'ARRAY', items:{type:'STRING'}},
-  myScore:S_INT, oppScore:S_INT, oppName:S_STR, oppNum:S_STR, oppTrophies:S_INT, myTrophies:S_INT,
+  myName:S_STR, myScore:S_INT, oppScore:S_INT, oppName:S_STR, oppNum:S_STR, oppTrophies:S_INT, myTrophies:S_INT,
   rageQuit:{type:'STRING', nullable:true, enum:['none','opp','me']}, result:{type:'STRING', nullable:true, enum:['win','loss','tie']},
   mode:{type:'STRING', nullable:true, enum:['tournament','regular']},
   boosterInfo:{type:'ARRAY', items:{type:'OBJECT', properties:{name:{type:'STRING'}, whose:{type:'STRING', nullable:true, enum:['me','opp']}, description:S_STR, rarity:{type:'STRING', nullable:true, enum:['common','rare','epic','legendary']}}, required:['name']}}
@@ -697,21 +699,30 @@ $('#shotInput').onchange = async e => {
   shotURLs.forEach(u => URL.revokeObjectURL(u)); shotURLs = files.map(f => URL.createObjectURL(f));
   $('#shotPreview').innerHTML = shotURLs.map((u, i) => `<img src="${u}" data-i="${i}" alt="Screenshot ${i+1}">`).join('');
   const known = boosters.map(b => b.name).join(', ');
-  const prompt = `You are reading screenshots from ONE match of the mobile word game "Word Domination". There are ${files.length} image(s), labeled Image 1, Image 2, and so on. Look at EVERY image; each one may hold different details. Combine everything you find.
-${settings.me ? `The app user's own in-game username is "${settings.me}". Everything about "opp" is the OTHER player.` : `The app user is "me". The OTHER player is "opp".`}
+  const prompt = `You are reading screenshots from ONE match of the mobile word game "Word Domination". There are ${files.length} image(s), labeled Image 1, Image 2, and so on. Look at EVERY image; each holds different details. Combine everything.
+"me" = the app user${settings.me ? ` (in-game name "${settings.me}")` : ''}. "opp" = the other player.
 
-What each kind of screen shows in this game:
-- Friends / "Add friends" / recent opponents / profile screens: a player's username with their 4-digit user code (like #1234 or a 4-digit number under or beside the name). If the user included one of these, it is showing the OPPONENT: put that name in oppName and the 4 digits in oppNum. Trophy counts may appear here too.
-- The game board during play: the user's own boosters are the cards at the BOTTOM of the screen. The OPPONENT's played boosters appear as small cards/icons in the TOP RIGHT corner. Read their names carefully (zoom in on that corner).
-- A booster info popup (the user tapped a booster): it shows the booster's name and a description of what it does. Put every one you see in boosterInfo, copying the description WORD FOR WORD, and set whose: "me" if it is one of the user's own bottom cards, otherwise "opp". The user usually taps the OPPONENT's boosters to read them, so a popped-up booster that is not one of the user's own bottom cards IS an opponent booster and MUST also be listed in oppBoosters.
-- The results screen ("YOU WON!" / "YOU LOST"): the two final scores, e.g. "1525 vs 1480". The user's score is the one on the user's side (usually the first/left one). result = "win" if it says the user won.
+HOW EACH SCREEN WORKS IN THIS GAME:
 
-Rules:
-- Booster names exactly as printed. Known booster names (use these spellings when they match): ${known}
-- oppNum: digits only, 4 digits.
-- rageQuit: "opp" if a screen says the opponent left, resigned or forfeited; "me" if the user did; otherwise "none".
-- mode: "tournament" only if a screen clearly shows a tournament.
-- If something truly is not visible in any image, use null (or [] for lists). Never invent numbers or names.`;
+1. VS / intro screen: two hexagon avatars stacked vertically, each with a trophy count and a name banner. The TOP player is ME, the BOTTOM player is the OPPONENT. Read both names and both trophy counts (myName, myTrophies, oppName, oppTrophies). No user numbers here.
+
+2. Game board: ME = the avatar and score on the LEFT; OPPONENT = the avatar and score on the RIGHT. The opponent's unplayed boosters are face-down cards across the TOP; my boosters are the cards at the BOTTOM (they show art only, no names, so leave myBoosters empty unless a name is printed).
+   - Opponent tooltip: a dark box like "COCO#75658" with a trophy count under it. The part BEFORE "#" is oppName, the digits AFTER "#" are oppNum (keep every digit, it can be 4 or 5 digits), the number by the trophy is oppTrophies.
+   - The scores on the board (often 0 and 0) are NOT final scores. Never use board scores for myScore/oppScore.
+
+3. Booster tooltip: a dark box near the TOP with a big colored TITLE and white description text under it. This is a booster the OPPONENT played. title = booster name (write it in normal capitalization, e.g. "Holiday Gift Game"); description = the white text WORD FOR WORD. The TITLE COLOR is the rarity: purple/magenta/pink = "epic", gold/yellow/orange = "rare", white/gray/silver = "common", rainbow/multicolor = "legendary". Add it to boosterInfo with whose:"opp" AND list its name in oppBoosters.
+   If a booster popup is clearly about one of MY bottom cards, use whose:"me" instead.
+
+4. Results screen: "YOU WON" or "YOU LOST" with the two avatars. ME on the LEFT, OPPONENT on the RIGHT. result = "win" for YOU WON, "loss" for YOU LOST.
+   - If final scores are shown, read them (myScore = left, oppScore = right).
+   - If there are NO final scores (just YOU WON / YOU LOST and the avatars), someone RAGE QUIT, and whoever quit lost: YOU LOST with no scores means rageQuit:"me"; YOU WON with no scores means rageQuit:"opp". Leave myScore and oppScore null.
+
+5. Friends / recent opponents / profile screens: a player name with their user number; treat it as the OPPONENT.
+
+RULES:
+- Known booster names (use these spellings when they match): ${known}
+- mode: "tournament" only if a screen clearly shows a tournament, otherwise null.
+- If something is not visible in any image, use null (or [] for lists). Never invent names or numbers.`;
   busy(true, `Gemini is reading ${files.length > 1 ? files.length + ' screenshots' : 'your match'}…`);
   try {
     const r = await gemini(prompt, files, MATCH_SCHEMA);
@@ -725,6 +736,9 @@ Rules:
     persistB();
     const fill = (arr) => { const out = [...new Set((arr||[]).filter(Boolean))].slice(0,3).map(n => ensureBooster(n)); while (out.length < 3) out.push(null); return out; };
     if (r.myBoosters?.length) { F.my = fill(r.myBoosters); F.used = [true,true,true]; }
+    // my cards show art only, so if none were read and my slots are empty, use my last loadout
+    let usedLast = false;
+    if (!F.my.some(Boolean) && matches.length) { F.my = [...matches[matches.length-1].my, null, null, null].slice(0,3); F.used = [true,true,true]; usedLast = true; }
     if (r.oppBoosters?.length) F.opp = fill(r.oppBoosters);
     // safety net: any tapped-open booster that isn't one of mine goes into their empty slots
     const mine = new Set(F.my.filter(Boolean).map(norm));
@@ -734,6 +748,11 @@ Rules:
       const slot = F.opp.indexOf(null); if (slot >= 0) F.opp[slot] = name;
     });
     [...F.my, ...F.opp].filter(Boolean).forEach(touchBooster);
+    // board scores like 0–0 aren't final scores
+    if (r.myScore === 0 && r.oppScore === 0) { r.myScore = null; r.oppScore = null; }
+    // a result with no final score means somebody rage quit, and the quitter lost
+    if (r.result && r.result !== 'tie' && r.myScore == null && r.oppScore == null && (!r.rageQuit || r.rageQuit === 'none')) r.rageQuit = r.result === 'loss' ? 'me' : 'opp';
+    if (r.myName && !settings.me) { settings.me = r.myName; save(LS.s, settings); } // learn your in-game name
     if (r.myScore != null) F.myScore = String(r.myScore);
     if (r.oppScore != null) F.oppScore = String(r.oppScore);
     if (r.oppName) F.oppName = r.oppName;
@@ -748,8 +767,10 @@ Rules:
     // say what it found and what it missed
     const nOpp = F.opp.filter(Boolean).length;
     const got = [r.oppName && 'their name', r.oppNum && 'their #', nOpp && `${nOpp} of their boosters`, (r.myScore != null && r.oppScore != null) && 'the score', descs && `${descs} description${descs > 1 ? 's' : ''}`].filter(Boolean);
-    const miss = [!r.oppName && 'their name', !r.oppNum && 'their #', !nOpp && 'their boosters', (r.myScore == null || r.oppScore == null) && 'the score'].filter(Boolean);
-    toast(`✨ Got ${got.length ? got.join(', ') : 'nothing new'}${miss.length ? `<br><span style="font-weight:500;color:var(--muted)">Missed ${miss.join(', ')}. Fill those in, or try 🎯 Careful in Settings</span>` : ''}`, 6500);
+    const quitNote = F.quit === 'me' ? 'You rage quit. ' : F.quit === 'opp' ? 'They rage quit 😤 ' : '';
+    const miss = [!r.oppName && 'their name', !r.oppNum && 'their #', !nOpp && 'their boosters', (F.quit === 'none' && (r.myScore == null || r.oppScore == null)) && 'the score'].filter(Boolean);
+    if (usedLast) got.push('your last loadout (change it if you switched)');
+    toast(`${quitNote}✨ Got ${got.length ? got.join(', ') : 'nothing new'}${miss.length ? `<br><span style="font-weight:500;color:var(--muted)">Missed ${miss.join(', ')}. Fill those in, or try 🎯 Careful in Settings</span>` : ''}`, 6500);
   } catch(err) { if (err.message === 'cancelled') toast('Cancelled'); else if (err.message !== 'no key') toast('⚠️ Gemini: ' + esc(err.message), 6000); }
   busy(false);
 };
@@ -1069,7 +1090,7 @@ function renderHome(){
   const last = matches.slice(-6).reverse();
   $('#homeRecent').innerHTML = last.length ? last.map(m => {
     const res = m.result==='win' ? '<span class="badge w">W</span>' : m.result==='loss' ? '<span class="badge l">L</span>' : '<span class="badge t">T</span>';
-    const q = m.quit==='opp' ? ' 😤' : m.quit==='me' ? ' 🏃' : '';
+    const q = (m.quit==='opp' ? ' 😤' : m.quit==='me' ? ' 🏃' : '') + (m.notes ? ' 📝' : '');
     const score = (m.myScore!=null || m.oppScore!=null) ? `${m.myScore ?? '?'}–${m.oppScore ?? '?'}` : '';
     return `<div class="card match mini" data-id="${m.id}"><div class="row" style="gap:10px"><div style="flex:0 0 auto">${res}</div>
       <div style="min-width:0"><b>vs ${esc(m.oppName || '?')}</b>${m.oppNum?` <span class="note">#${esc(m.oppNum)}</span>`:''}${q}</div>
@@ -1246,7 +1267,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v16';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
