@@ -597,8 +597,7 @@ function renderForm(){
   renderResultSeg();
   $('#fBot').checked = F.bot; $('#fTrackUsed').checked = F.trackUsed;
   $('#fOppName').value = F.oppName; $('#fOppNum').value = F.oppNum; $('#fOppTrophies').value = F.oppTrophies; $('#fMyTrophies').value = F.myTrophies;
-  $('#fMyScore').value = F.myScore; $('#fOppScore').value = F.oppScore; $('#fNotes').value = F.notes;
-  $('#fNotes').placeholder = F.quit === 'me' ? 'Why did you rage quit?' : F.quit === 'opp' ? 'Why do you think they quit?' : 'Anything worth remembering?'; $('#fTs').value = F.ts;
+  $('#fMyScore').value = F.myScore; $('#fOppScore').value = F.oppScore; $('#fNotes').value = F.notes; $('#fTs').value = F.ts;
   $('#editBanner').classList.toggle('hide', !F.editingId);
   $('#btnSave').textContent = F.editingId ? 'Update match' : 'Save match';
   $('#oppNames').innerHTML = [...new Set(matches.map(m=>m.oppName).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
@@ -1156,7 +1155,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v17';
+const APP_VERSION = 'v18';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
