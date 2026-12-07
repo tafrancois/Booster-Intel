@@ -99,6 +99,20 @@ textarea{min-height:64px;resize:vertical}
 .mu{border-left:2px solid var(--goldDim);padding-left:10px;margin:8px 0 2px}
 /* history */
 .match{cursor:pointer}
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;background:#2a2722;color:var(--gold2);font-weight:800;flex:0 0 auto;vertical-align:middle}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.avbtn{background:none;border:0;padding:0;margin-right:9px;border-radius:50%;box-shadow:0 0 0 1.5px var(--goldDim);line-height:0;cursor:pointer}
+.who{display:inline-flex;align-items:center}
+.bthumb{width:30px;height:41px;object-fit:cover;border-radius:5px;margin-right:10px;flex:0 0 auto;display:block}
+.slotimg{height:46px;width:34px;object-fit:cover;border-radius:5px;margin-bottom:5px;display:block}
+.cardpic{width:120px;height:162px;margin:0 auto 6px;border:1.5px dashed #3a362c;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--muted);font-weight:700;font-size:13px;text-align:center;overflow:hidden;cursor:pointer;background:var(--surface)}
+.cardpic img{width:100%;height:100%;object-fit:cover}
+#cropper{position:fixed;inset:0;z-index:95;background:#000;display:none;flex-direction:column}
+#cropper.open{display:flex}
+.crophead{padding:calc(14px + env(safe-area-inset-top)) 16px 8px;text-align:center;color:var(--muted);font-weight:700;font-size:13px}
+#cropCv{flex:1;width:100%;min-height:0;touch-action:none;display:block}
+#cropZoom{margin:12px 24px 4px;accent-color:#d4af37;width:auto;background:none;border:0;padding:0}
+.cropbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 16px calc(16px + env(safe-area-inset-bottom))}
 .crow{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:8px;cursor:pointer}
 .crow>div:first-child{flex:1}
 .cname{font-weight:800;font-size:15px;line-height:1.3;margin-bottom:3px}
@@ -234,10 +248,10 @@ details.more[open] summary:before{content:"− "}
     <label class="chiptog" style="flex:0 0 auto"><input type="checkbox" id="fBot"><span>🤖 Bot</span></label>
   </div>
 
-  <div class="lblrow"><span class="lbl2">Me</span><button class="linkbtn" id="btnSame">⚡ same as last</button></div>
+  <div class="lblrow"><span class="who"><button class="avbtn" id="meAv" aria-label="My photo"></button><span class="lbl2">Me</span></span><button class="linkbtn" id="btnSame">⚡ same as last</button></div>
   <div class="grid3" id="mySlots"></div>
 
-  <div class="lblrow"><span class="lbl2">Them</span></div>
+  <div class="lblrow"><span class="who"><button class="avbtn" id="oppAv" aria-label="Their photo"></button><span class="lbl2">Them</span></span></div>
   <div class="row" style="gap:8px">
     <input id="fOppName" placeholder="username" autocomplete="off" list="oppNames" style="flex:1;min-width:0">
     <div class="pfx" style="flex:0 0 104px"><span>#</span><input id="fOppNum" inputmode="numeric" placeholder="0000" maxlength="7"></div>
@@ -311,6 +325,8 @@ details.more[open] summary:before{content:"− "}
 
 <!-- ============ SETTINGS ============ -->
 <section class="view" id="v-set">
+  <h2>Me</h2>
+  <div class="card"><div class="row" style="gap:14px;align-items:center"><button class="avbtn" id="setAv" style="flex:0 0 auto" aria-label="My photo"></button><div><b id="setName">You</b><div class="note">Tap your photo to change it</div></div></div></div>
   <h2>Gemini</h2>
   <div class="card">
     <label class="lbl">API key</label>
@@ -358,6 +374,8 @@ details.more[open] summary:before{content:"− "}
 <div class="sheet" id="sheet"><div class="sh"><div class="grab"></div><button class="sheetX" id="sheetX" aria-label="Close">✕</button><h3 id="sheetTitle"></h3><div id="sheetHead"></div></div><div class="sb" id="sheetBody"></div></div>
 <div class="toast" id="toast"></div>
 <div id="vizTip" role="tooltip"></div>
+<div id="cropper" role="dialog" aria-label="Crop photo"><div class="crophead">Drag to move · pinch or slide to zoom</div><canvas id="cropCv"></canvas><input type="range" id="cropZoom" min="1" max="6" step="0.01" value="1" aria-label="Zoom"><div class="cropbtns"><button class="btn" id="cropCancel">Cancel</button><button class="btn primary" id="cropUse">Use photo</button></div></div>
+<input type="file" id="photoInput" accept="image/*" class="hide">
 <div id="viewer" role="dialog" aria-label="Screenshot"><div id="viewerStrip"></div><button id="viewerX" aria-label="Close">✕</button><div id="viewerCount"></div></div>
 <div class="busy" id="busy"><div class="spin"></div><div id="busyMsg">Reading…</div><div id="busyTime" class="note" style="font-size:14px"></div><button class="btn sm" id="busyCancel" style="margin-top:6px">Cancel</button></div>
 
@@ -431,6 +449,99 @@ function marginText(m, oppName){
   return a === 0 ? `${esc(who)} scored ${b} to your 0 💀` : `${esc(who)} scored <b class="bad">${Math.round((b-a)/a*100)}% higher</b> than you`;
 }
 
+/* ===================== PHOTOS ===================== */
+// pictures live in IndexedDB (localStorage is too small for images); IMG keeps ready-to-show URLs
+const IMG = new Map();
+const idb = (() => {
+  let p; const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('booster-intel', 1); r.onupgradeneeded = () => r.result.createObjectStore('images'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('images', 'readwrite'); fn(t.objectStore('images')); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); };
+  return {
+    put: (k, v) => tx(st => st.put(v, k)),
+    del: k => tx(st => st.delete(k)),
+    all: async () => { const db = await open(); return new Promise((res, rej) => { const out = [], c = db.transaction('images').objectStore('images').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out.push([cur.key, cur.value]); cur.continue(); } else res(out); }; c.onerror = () => rej(c.error); }); }
+  };
+})();
+const K = { me: 'me', boost: n => 'b:' + norm(n), oppNum: num => 'o#' + num, oppName: nm => 'on:' + String(nm).trim().toLowerCase() };
+const oppKeys = (name, num) => cleanNum(num) ? [K.oppNum(cleanNum(num))] : String(name || '').trim() ? [K.oppName(name)] : [];
+function oppImg(name, num){ for (const k of oppKeys(name, num)) if (IMG.has(k)) return IMG.get(k); return null; }
+const boostImg = n => IMG.get(K.boost(n)) || null;
+async function setImg(keys, blob){ for (const k of keys) { await idb.put(k, blob); if (IMG.has(k)) URL.revokeObjectURL(IMG.get(k)); IMG.set(k, URL.createObjectURL(blob)); } }
+async function delImg(keys){ for (const k of keys) { await idb.del(k); if (IMG.has(k)) { URL.revokeObjectURL(IMG.get(k)); IMG.delete(k); } } }
+async function loadImgs(){ try { (await idb.all()).forEach(([k, v]) => IMG.set(k, URL.createObjectURL(v))); } catch(e) {} }
+function av(url, size, name){ return `<span class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.44)}px">${url ? `<img src="${url}" alt="">` : esc(String(name || '?').trim().slice(0,1).toUpperCase() || '?')}</span>`; }
+const bthumb = (n, cls = 'bthumb') => { const u = boostImg(n); return u ? `<img class="${cls}" src="${u}" alt="">` : ''; };
+
+function pickPhoto(){ return new Promise(res => { const inp = $('#photoInput'); inp.value = ''; inp.onchange = () => res(inp.files[0] || null); inp.click(); }); }
+// crop tool: drag to move, pinch / slider / wheel to zoom. aspect = width ÷ height; round mask for profile photos
+function cropImage(file, aspect, outW){
+  return new Promise(async resolve => {
+    let img;
+    try { img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+    catch(e) { toast('Couldn’t open that picture'); return resolve(null); }
+    const ov = $('#cropper'), cv = $('#cropCv'), zoom = $('#cropZoom'), round = aspect === 1;
+    ov.classList.add('open'); document.body.style.overflow = 'hidden';
+    await new Promise(r => requestAnimationFrame(r));
+    const dpr = window.devicePixelRatio || 1, cw = cv.clientWidth, ch = cv.clientHeight;
+    cv.width = cw * dpr; cv.height = ch * dpr;
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const fw = Math.min(cw * 0.86, ch * 0.86 * aspect), fh = fw / aspect, fx = (cw - fw) / 2, fy = (ch - fh) / 2;
+    const sMin = Math.max(fw / img.width, fh / img.height);
+    let s = sMin, ix = fx + (fw - img.width * s) / 2, iy = fy + (fh - img.height * s) / 2;
+    const clamp = () => { s = Math.max(sMin, Math.min(sMin * 6, s)); ix = Math.min(fx, Math.max(fx + fw - img.width * s, ix)); iy = Math.min(fy, Math.max(fy + fh - img.height * s, iy)); };
+    const draw = () => {
+      ctx.clearRect(0, 0, cw, ch); ctx.drawImage(img, ix, iy, img.width * s, img.height * s);
+      ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.beginPath(); ctx.rect(0, 0, cw, ch);
+      if (round) ctx.arc(fx + fw/2, fy + fh/2, fw/2, 0, Math.PI * 2); else ctx.rect(fx, fy, fw, fh);
+      ctx.fill('evenodd');
+      ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 2; ctx.beginPath();
+      if (round) ctx.arc(fx + fw/2, fy + fh/2, fw/2, 0, Math.PI * 2); else ctx.roundRect ? ctx.roundRect(fx, fy, fw, fh, 8) : ctx.rect(fx, fy, fw, fh);
+      ctx.stroke();
+    };
+    const zoomAt = (ns, px, py) => { ns = Math.max(sMin, Math.min(sMin * 6, ns)); const k = ns / s; ix = px - (px - ix) * k; iy = py - (py - iy) * k; s = ns; clamp(); zoom.value = s / sMin; draw(); };
+    zoom.value = 1; zoom.oninput = () => zoomAt(sMin * +zoom.value, fx + fw/2, fy + fh/2);
+    const pts = new Map(); let pinch = null;
+    const pos = e => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, pos(e)); pinch = null; };
+    cv.onpointermove = e => {
+      if (!pts.has(e.pointerId)) return;
+      const prev = pts.get(e.pointerId), cur = pos(e); pts.set(e.pointerId, cur);
+      if (pts.size === 1) { ix += cur.x - prev.x; iy += cur.y - prev.y; clamp(); draw(); return; }
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      if (pinch) { ix += mx - pinch.mx; iy += my - pinch.my; zoomAt(s * d / pinch.d, mx, my); }
+      pinch = {d, mx, my};
+    };
+    const up = e => { pts.delete(e.pointerId); pinch = null; };
+    cv.onpointerup = up; cv.onpointercancel = up;
+    cv.onwheel = e => { e.preventDefault(); const p0 = pos(e); zoomAt(s * (e.deltaY < 0 ? 1.08 : 1/1.08), p0.x, p0.y); };
+    const done = blob => { ov.classList.remove('open'); document.body.style.overflow = ''; URL.revokeObjectURL(img.src); cv.onpointerdown = cv.onpointermove = cv.onpointerup = cv.onpointercancel = cv.onwheel = null; resolve(blob); };
+    $('#cropCancel').onclick = () => done(null);
+    $('#cropUse').onclick = () => {
+      const oh = Math.round(outW / aspect), oc = document.createElement('canvas'); oc.width = outW; oc.height = oh;
+      oc.getContext('2d').drawImage(img, (fx - ix) / s, (fy - iy) / s, fw / s, fh / s, 0, 0, outW, oh);
+      oc.toBlob(b => done(b), 'image/jpeg', 0.88);
+    };
+    draw();
+  });
+}
+// profile photo menu: choose / change / remove
+function photoMenu(title, url, save, remove){
+  openSheet(title, '', `${url ? `<div style="text-align:center;margin-bottom:14px">${av(url, 140)}</div>` : ''}
+    <button class="btn primary" id="phChoose">📷 ${url ? 'Change photo' : 'Choose photo'}</button>${url ? '<button class="btn danger mt6" id="phRemove">Remove photo</button>' : ''}`);
+  $('#phChoose').onclick = async () => { const f = await pickPhoto(); if (!f) return; closeSheet(); const blob = await cropImage(f, 1, 320); if (blob) { await save(blob); refreshPhotos(); toast('Photo saved ✨'); } };
+  if (url) $('#phRemove').onclick = async () => { await remove(); closeSheet(); refreshPhotos(); toast('Photo removed'); };
+}
+const myPhotoMenu = () => photoMenu('My photo', IMG.get(K.me), b => setImg([K.me], b), () => delImg([K.me]));
+function renderAvatars(){
+  $('#meAv').innerHTML = av(IMG.get(K.me), 32, settings.me || 'Me');
+  $('#oppAv').innerHTML = av(oppImg(F.oppName, F.oppNum), 32, F.oppName || '?');
+}
+function refreshPhotos(){
+  renderAvatars(); renderSlots();
+  if (currentView === 'home') renderHome(); if (currentView === 'hist') renderHistory();
+  if (currentView === 'stats') renderStats(); if (currentView === 'boost') renderBoosters(); if (currentView === 'set') renderSettings();
+}
+const blobToDataURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+
 /* ===================== NAV ===================== */
 let currentView = 'home';
 $$('#nav button').forEach(b => b.onclick = () => show(b.dataset.v));
@@ -501,7 +612,7 @@ function openPicker(title, side, onPick){
     const list = boosters.filter(b => !nq || norm(b.name).includes(nq)).sort(byRecent);
     let html = '';
     if (q && !findBooster(q)) html += `<div class="pick slim r-unknown" data-new="${esc(q)}"><div class="n">＋ Add “${esc(titleCase(q))}”</div></div>`;
-    html += list.map(b => `<div class="pick slim r-${b.rarity}" data-name="${esc(b.name)}"><div class="n">${esc(b.name)}</div><button class="pkEdit" data-edit="${esc(b.name)}" aria-label="Edit">✏️</button></div>`).join('');
+    html += list.map(b => `<div class="pick slim r-${b.rarity}" data-name="${esc(b.name)}"><div style="display:flex;align-items:center;min-width:0;flex:1">${bthumb(b.name)}<div class="n">${esc(b.name)}</div></div><button class="pkEdit" data-edit="${esc(b.name)}" aria-label="Edit">✏️</button></div>`).join('');
     $('#sheetBody').innerHTML = html || `<div class="empty">No boosters yet</div>`;
   };
   $('#pkSearch').oninput = render; render();
@@ -537,8 +648,8 @@ bindInput('#fOppName','oppName', () => {
   // known player? fill in their number for you
   if (F.oppNum) return; const nums = [...new Set(matches.filter(m => m.oppName && m.oppName.toLowerCase() === F.oppName.trim().toLowerCase() && m.oppNum).map(m => m.oppNum))];
   if (nums.length === 1) { F.oppNum = nums[0]; $('#fOppNum').value = nums[0]; }
-});
-bindInput('#fOppNum','oppNum'); bindInput('#fOppTrophies','oppTrophies'); bindInput('#fMyTrophies','myTrophies');
+}); $('#fOppName').addEventListener('input', renderAvatars);
+bindInput('#fOppNum','oppNum', renderAvatars); bindInput('#fOppTrophies','oppTrophies'); bindInput('#fMyTrophies','myTrophies');
 bindInput('#fMyScore','myScore', ()=>{autoResult(); renderResultSeg();}); bindInput('#fOppScore','oppScore', ()=>{autoResult(); renderResultSeg();});
 bindInput('#fNotes','notes'); bindInput('#fTs','ts');
 $('#fBot').onchange = e => F.bot = e.target.checked;
@@ -559,7 +670,7 @@ function slotHtml(name, i, side){
   const r = rarityOf(name);
   let used = '';
   if (side==='my' && F.trackUsed) used = `<label class="usedchk" onclick="event.stopPropagation()"><input type="checkbox" data-used="${i}" ${F.used[i]?'checked':''}>used</label>`;
-  return `<div class="slot filled r-${r}" data-side="${side}" data-i="${i}"><button class="slotX" data-x="${i}" aria-label="Remove">✕</button>${esc(name)}${used}</div>`;
+  return `<div class="slot filled r-${r}" data-side="${side}" data-i="${i}"><button class="slotX" data-x="${i}" aria-label="Remove">✕</button>${bthumb(name, 'slotimg')}${esc(name)}${used}</div>`;
 }
 function renderSlots(){
   $('#mySlots').innerHTML = F.my.map((n,i)=>slotHtml(n,i,'my')).join('');
@@ -588,9 +699,15 @@ function renderForm(){
   $('#editBanner').classList.toggle('hide', !F.editingId);
   $('#btnSave').textContent = F.editingId ? 'Update match' : 'Save match';
   $('#oppNames').innerHTML = [...new Set(matches.map(m=>m.oppName).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('');
-  renderSlots();
+  renderSlots(); renderAvatars();
 }
 
+$('#meAv').onclick = myPhotoMenu;
+$('#oppAv').onclick = () => {
+  if (!F.oppName.trim() && !cleanNum(F.oppNum)) { toast('Add their username first'); $('#fOppName').focus(); return; }
+  const keys = oppKeys(F.oppName, F.oppNum);
+  photoMenu(`${F.oppName.trim() || 'Their'} photo`, oppImg(F.oppName, F.oppNum), b => setImg(keys, b), () => delImg(keys));
+};
 $('#btnSame').onclick = () => {
   const last = matches[matches.length-1]; if (!last) { toast('No saved games yet'); return; }
   F.my = [...last.my, null, null, null].slice(0,3); F.used = [true,true,true]; F.mode = last.mode; renderForm(); toast('⚡ Loaded your last combo');
@@ -820,7 +937,7 @@ function barHtml(w,l){ const tot = w+l || 1; return `<div class="bar"><i style="
 function groupBy(list, keyFn){ const g = new Map(); list.forEach(m => { const ks = [].concat(keyFn(m)); ks.forEach(k => { if (k==null) return; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }); }); return g; }
 
 /* ---------- wins & losses over time ---------- */
-// colors checked for colorblind safety on the dark card: deeper gold for wins (up), blue for losses (down)
+// colors checked for colorblind safety on the dark card: deeper gold for wins, blue for losses
 const CH = {win:'#b8922a', loss:'#4a8fe0', grid:'#2c2a25', text:'#9b9587', hi:'#f5f1e6'};
 let wlRange = load('bi_wlRange', 'week');
 function showTip(x, y, lines){
@@ -832,73 +949,49 @@ function showTip(x, y, lines){
 }
 function hideTip(){ $('#vizTip').style.display = 'none'; }
 document.addEventListener('scroll', hideTip, {passive:true});
-// rounded at the data end, square at the baseline
-function colPath(x, y0, y1, w){
-  const r = Math.min(4, Math.abs(y1 - y0), w/2);
-  if (y1 < y0) return `M${x},${y0}V${y1+r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1+r}V${y0}Z`;
-  return `M${x},${y0}V${y1-r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1-r}V${y0}Z`;
-}
-function wlBuckets(L){
-  const now = new Date(), sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = (d, i) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
-  const md = d => d.toLocaleDateString(undefined, {month:'short', day:'numeric'});
-  const B = [];
-  if (wlRange === 'day') {
-    const s0 = sod(now);
-    for (let h = 0; h < 24; h++) { const a = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate(), h), b = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate(), h + 1);
-      B.push({a, b, label: h % 6 === 0 ? a.toLocaleTimeString(undefined, {hour:'numeric'}) : '', tip: a.toLocaleTimeString(undefined, {hour:'numeric'}) + ' – ' + b.toLocaleTimeString(undefined, {hour:'numeric'})}); }
-    return {B, unit: 'Today'};
-  }
-  if (wlRange === 'week' || wlRange === 'month') {
-    const n = wlRange === 'week' ? 7 : 30, s0 = day(sod(now), -(n - 1));
-    for (let i = 0; i < n; i++) { const a = day(s0, i), b = day(s0, i + 1);
-      B.push({a, b, label: n === 7 ? a.toLocaleDateString(undefined, {weekday:'short'}) : (n - 1 - i) % 7 === 0 ? md(a) : '', tip: a.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'})}); }
-    return {B, unit: n === 7 ? 'Last 7 days' : 'Last 30 days'};
-  }
-  // all time: pick a bucket size that fits
-  if (!L.length) return {B, unit: 'All time'};
-  const first = sod(new Date(Math.min(...L.map(m => +new Date(m.ts))))), span = Math.round((sod(now) - first) / 864e5) + 1;
-  if (span <= 31) { for (let i = 0; i < span; i++) { const a = day(first, i); B.push({a, b: day(first, i + 1), label: '', tip: md(a)}); } }
-  else if (span <= 26 * 7) { const s0 = day(first, -first.getDay()); for (let a = s0; a <= now; a = day(a, 7)) B.push({a, b: day(a, 7), label: '', tip: 'Week of ' + md(a)}); }
-  else { for (let a = new Date(first.getFullYear(), first.getMonth(), 1); a <= now; a = new Date(a.getFullYear(), a.getMonth() + 1, 1)) B.push({a, b: new Date(a.getFullYear(), a.getMonth() + 1, 1), label: '', tip: a.toLocaleDateString(undefined, {month:'long', year:'numeric'})}); }
-  const step = Math.max(1, Math.ceil(B.length / 5));
-  B.forEach((x, i) => { if ((B.length - 1 - i) % step === 0) x.label = B.length > 12 && span > 26 * 7 ? x.a.toLocaleDateString(undefined, {month:'short'}) : md(x.a); });
-  return {B, unit: 'All time'};
-}
+// line graph: every game is its own point; a win moves the line up 1, a loss down 1
 function wlChart(L){
-  const {B, unit} = wlBuckets(L);
-  B.forEach(x => { x.w = 0; x.l = 0; });
-  L.forEach(m => { const t = new Date(m.ts); const x = B.find(x => t >= x.a && t < x.b); if (x) { if (m.result === 'win') x.w++; else if (m.result === 'loss') x.l++; } });
-  const tw = B.reduce((s, x) => s + x.w, 0), tl = B.reduce((s, x) => s + x.l, 0);
+  const now = new Date(), sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), day = (d, i) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
+  const from = wlRange === 'day' ? sod(now) : wlRange === 'week' ? day(sod(now), -6) : wlRange === 'month' ? day(sod(now), -29) : new Date(0);
+  const unit = {day: 'Today', week: 'Last 7 days', month: 'Last 30 days', all: 'All time'}[wlRange];
+  const G = L.filter(m => m.result !== 'tie' && new Date(m.ts) >= from).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const tw = G.filter(m => m.result === 'win').length, tl = G.length - tw, net = tw - tl;
   const seg = `<div class="seg small" id="segWL">${[['day','Day'],['week','Week'],['month','Month'],['all','All time']].map(([v, t]) => `<button data-v="${v}" class="${wlRange === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-  const head = `<div class="ctitle">Wins & losses over time</div><div class="csub">${unit}: <b class="good">${tw} won</b> · <b style="color:var(--loss)">${tl} lost</b></div>`;
-  if (!tw && !tl) return {html: `<div class="card">${head}${seg}<div class="empty" style="padding:22px 8px 8px">No games in this range</div></div>`};
-  const W = Math.max(260, Math.min(680, ($('#statsBody').clientWidth || 360) - 30)), H = 180, pl = 26, pr = 4, pt = 10, pb = 22;
-  const mx = Math.max(1, ...B.map(x => Math.max(x.w, x.l)));
-  const zero = pt + (H - pt - pb) / 2, sc = (H - pt - pb) / 2 / mx;
-  const n = B.length, band = (W - pl - pr) / n, bw = Math.max(2, Math.min(24, band - 2));
-  const ticks = `<line x1="${pl}" x2="${W-pr}" y1="${zero}" y2="${zero}" stroke="${CH.grid}"/>
-    <text x="${pl-6}" y="${zero - mx*sc + 4}" text-anchor="end" font-size="11" fill="${CH.text}">${mx}</text>
-    <text x="${pl-6}" y="${zero + 4}" text-anchor="end" font-size="11" fill="${CH.text}">0</text>
-    <text x="${pl-6}" y="${zero + mx*sc + 4}" text-anchor="end" font-size="11" fill="${CH.text}">${mx}</text>`;
-  const bars = B.map((x, i) => { const bx = pl + i * band + (band - bw) / 2;
-    return (x.w ? `<path class="wlb" data-i="${i}" d="${colPath(bx, zero - 1, zero - 1 - x.w * sc, bw)}" fill="${CH.win}"/>` : '') +
-           (x.l ? `<path class="wlb" data-i="${i}" d="${colPath(bx, zero + 1, zero + 1 + x.l * sc, bw)}" fill="${CH.loss}"/>` : '') +
-           (x.label ? `<text x="${Math.min(W - pr - 14, Math.max(pl + 14, bx + bw/2))}" y="${H - 5}" text-anchor="middle" font-size="10.5" fill="${CH.text}">${esc(x.label)}</text>` : ''); }).join('');
+  const head = `<div class="ctitle">Wins & losses over time</div><div class="csub">${unit}: <b class="good">${tw} won</b> · <b style="color:var(--loss)">${tl} lost</b>${G.length ? ` · net <b>${net > 0 ? '+' : net < 0 ? '−' : ''}${Math.abs(net)}</b>` : ''}</div>`;
+  if (!G.length) return {html: `<div class="card">${head}${seg}<div class="empty" style="padding:22px 8px 8px">No games in this range</div></div>`};
+  const P = [{v: 0}]; let run = 0;
+  G.forEach(m => { run += m.result === 'win' ? 1 : -1; P.push({v: run, m}); });
+  const W = Math.max(260, Math.min(680, ($('#statsBody').clientWidth || 360) - 30)), H = 190, pl = 30, pr = 12, pt = 12, pb = 24;
+  let hi = Math.max(0, ...P.map(p => p.v)), lo = Math.min(0, ...P.map(p => p.v)); if (hi === lo) hi = 1;
+  const x = i => pl + i * (W - pl - pr) / (P.length - 1), y = v => pt + (hi - v) * (H - pt - pb) / (hi - lo);
+  const sign = v => v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0';
+  const line = P.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
+  const r = P.length > 60 ? 2.5 : P.length > 25 ? 3.5 : 4.5;
+  const dots = P.slice(1).map((p, j) => `<circle class="wld" data-i="${j+1}" cx="${x(j+1).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${r}" fill="${p.m.result === 'win' ? CH.win : CH.loss}" stroke="#181818" stroke-width="2"/>`).join('');
+  const when = m => { const d = new Date(m.ts); return wlRange === 'day' ? d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}) : d.toLocaleDateString(undefined, {month:'short', day:'numeric'}); };
+  const tv = [0]; if (hi > 0) tv.push(hi); if (lo < 0) tv.push(lo);
+  const grid = tv.map(v => `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${CH.grid}" ${v === 0 ? '' : 'stroke-dasharray="3 4"'}/><text x="${pl-7}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${CH.text}">${v === 0 || Math.abs(y(v) - y(0)) >= 16 ? sign(v) : ''}</text>`).join('');
   const html = `<div class="card">${head}${seg}
-    <div class="legend" style="margin:12px 0 4px"><span><i style="background:${CH.win}"></i>Wins ↑</span><span><i style="background:${CH.loss}"></i>Losses ↓</span></div>
-    <svg id="gWL" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="${unit}: ${tw} wins and ${tl} losses">${ticks}${bars}</svg></div>`;
+    <div class="legend" style="margin:12px 0 4px"><span><i style="background:${CH.win};border-radius:50%"></i>Win = up 1</span><span><i style="background:${CH.loss};border-radius:50%"></i>Loss = down 1</span></div>
+    <svg id="gWL" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="${unit}: ${tw} wins, ${tl} losses, net ${sign(net)}">${grid}
+      <line id="gWLx" x1="0" x2="0" y1="${pt}" y2="${H-pb}" stroke="${CH.text}" opacity="0"/>
+      <path d="${line}" fill="none" stroke="#d9cfae" stroke-opacity=".55" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}
+      <text x="${x(1)}" y="${H-5}" font-size="10.5" fill="${CH.text}" text-anchor="${P.length > 2 ? 'start' : 'middle'}">${esc(when(G[0]))}</text>
+      ${P.length > 2 ? `<text x="${W-pr}" y="${H-5}" font-size="10.5" fill="${CH.text}" text-anchor="end">${esc(when(G[G.length-1]))}</text>` : ''}
+    </svg></div>`;
   const bind = () => {
     const el = $('#gWL'); if (!el) return;
     const move = e => {
-      const r = el.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
-      const i = Math.max(0, Math.min(n - 1, Math.floor((sx - pl) / band))), x = B[i];
-      el.querySelectorAll('.wlb').forEach(b => b.style.opacity = +b.dataset.i === i ? 1 : .4);
-      showTip(r.left + (pl + i * band + band / 2) * r.width / W, r.top + (zero - x.w * sc) * r.height / H,
-        [x.tip, x.w || x.l ? `${x.w} win${x.w === 1 ? '' : 's'} · ${x.l} loss${x.l === 1 ? '' : 'es'}` : 'No games']);
+      const rc = el.getBoundingClientRect(), sx = (e.clientX - rc.left) * W / rc.width;
+      const i = Math.max(1, Math.min(P.length - 1, Math.round((sx - pl) / ((W - pl - pr) / (P.length - 1))))), p = P[i], m = p.m;
+      const xl = $('#gWLx'); xl.setAttribute('x1', x(i)); xl.setAttribute('x2', x(i)); xl.setAttribute('opacity', '.5');
+      el.querySelectorAll('.wld').forEach(d => d.setAttribute('r', +d.dataset.i === i ? r + 2 : r));
+      const d = new Date(m.ts);
+      showTip(rc.left + x(i) * rc.width / W, rc.top + y(p.v) * rc.height / H,
+        [`${m.result === 'win' ? 'Win' : 'Loss'} vs ${m.oppName || '?'}`, `${d.toLocaleDateString(undefined, {month:'short', day:'numeric'})}, ${d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}`, `Running total: ${sign(p.v)}`]);
     };
     el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move);
-    el.addEventListener('pointerleave', () => { hideTip(); el.querySelectorAll('.wlb').forEach(b => b.style.opacity = 1); });
+    el.addEventListener('pointerleave', () => { hideTip(); $('#gWLx').setAttribute('opacity', '0'); el.querySelectorAll('.wld').forEach(d => d.setAttribute('r', r)); });
   };
   return {html, bind};
 }
@@ -910,7 +1003,7 @@ const marginPct = m => (m.myScore == null || m.oppScore == null || !m.myScore ||
   : m.myScore > m.oppScore ? Math.round((m.myScore - m.oppScore) / m.oppScore * 100) : -Math.round((m.oppScore - m.myScore) / m.myScore * 100);
 function gameLine(m){
   const how = m.quit === 'opp' ? 'they quit 😤' : m.quit === 'me' ? 'you quit 🏃' : (m.myScore != null && m.oppScore != null) ? `${m.myScore}–${m.oppScore}` : '';
-  return `<div class="gl" data-id="${m.id}"><span>${esc(m.oppName || 'Unknown')}${m.oppNum ? ` <span class="note">#${esc(m.oppNum)}</span>` : ''}</span><span class="note">${how}</span></div>`;
+  return `<div class="gl" data-id="${m.id}"><span style="display:inline-flex;align-items:center;gap:8px">${av(oppImg(m.oppName, m.oppNum), 24, m.oppName)}<span>${esc(m.oppName || 'Unknown')}${m.oppNum ? ` <span class="note">#${esc(m.oppNum)}</span>` : ''}</span></span><span class="note">${how}</span></div>`;
 }
 function groupCards(list, kind){
   if (!list.length) return `<div class="empty" style="padding:10px">None yet</div>`;
@@ -1005,7 +1098,7 @@ function matchCard(m){
   return `<div class="card match" data-id="${m.id}">
     <div class="hd"><div>${badges}</div>${score}</div>
     <div class="chips">${m.my.map(b => chip(b, isUsed(m,b)?'':'benched')).join('')}</div>
-    <div class="vs">VS ${esc(m.oppName||'')}${m.oppNum?` <span style="color:var(--muted)">#${esc(m.oppNum)}</span>`:''}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
+    <div class="vs" style="display:flex;align-items:center;gap:8px">VS ${av(oppImg(m.oppName, m.oppNum), 24, m.oppName)}${esc(m.oppName||'')}${m.oppNum?` <span style="color:var(--muted)">#${esc(m.oppNum)}</span>`:''}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
     <div class="chips">${m.opp.length ? m.opp.map(b=>chip(b)).join('') : '<span class="note">boosters not logged</span>'}</div>
     <div class="margin">${fmtDate(m.ts)}${marginText(m) ? ' · ' + marginText(m) : ''}</div>
     ${m.notes ? `<div class="note mt6">“${esc(m.notes)}”</div>` : ''}
@@ -1033,6 +1126,7 @@ function renderHome(){
     const q = (m.quit==='opp' ? ' 😤' : m.quit==='me' ? ' 🏃' : '') + (m.notes ? ' 📝' : '');
     const score = (m.myScore!=null || m.oppScore!=null) ? `${m.myScore ?? '?'}–${m.oppScore ?? '?'}` : '';
     return `<div class="card match mini" data-id="${m.id}"><div class="row" style="gap:10px"><div style="flex:0 0 auto">${res}</div>
+      <div style="flex:0 0 auto">${av(oppImg(m.oppName, m.oppNum), 30, m.oppName)}</div>
       <div style="min-width:0"><b>vs ${esc(m.oppName || '?')}</b>${m.oppNum?` <span class="note">#${esc(m.oppNum)}</span>`:''}${q}</div>
       <div style="flex:0 0 auto;text-align:right;font-weight:800">${score}</div></div></div>`;
   }).join('') : `<div class="empty">No games yet. Tap Log a match to add your first one 💛</div>`;
@@ -1071,14 +1165,18 @@ function renderBoosters(){
   const counts = RAR.slice(0,4).map(r => `<span class="tc-${r}" style="font-weight:800">${boosters.filter(b=>b.rarity===r).length} ${RLABEL[r]}</span>`).join(' · ');
   $('#boostCount').innerHTML = `${boosters.length} in your library · ${counts}${nUnk ? ` · <span style="font-weight:800;color:var(--text)">${nUnk} with no rarity yet</span>` : ''} · <span style="font-weight:800;color:var(--text)">✍️ ${boosters.filter(b=>b.src==='manual').length} added by you</span>`;
   $('#boostOut').innerHTML = list.map(b => {
-    return `<div class="pick slim r-${b.rarity}" data-name="${esc(b.name)}"><div style="min-width:0"><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d clamp">${esc(b.desc)}</div>`:''}</div></div>`;
+    return `<div class="pick slim r-${b.rarity}" data-name="${esc(b.name)}"><div style="display:flex;align-items:center;min-width:0">${bthumb(b.name)}<div style="min-width:0"><div class="n">${esc(b.name)}</div>${b.desc?`<div class="d clamp">${esc(b.desc)}</div>`:''}</div></div></div>`;
   }).join('') || `<div class="empty">${rarFilter==='manual' ? 'Boosters you add by hand show up here' : 'No boosters match'}</div>`;
 }
 $('#boostOut').onclick = e => { const el = e.target.closest('[data-name]'); if (el) { touchBooster(el.dataset.name); editBooster(findBooster(el.dataset.name)); } };
 $('#btnAddBoost').onclick = () => editBooster(null);
 function editBooster(b, onDone, prefillName){
   const isNew = !b; b = b || {name: prefillName || '', rarity:'unknown', desc:''};
+  const curPic = isNew ? null : boostImg(b.name);
+  let picBlob, picURL = curPic; // picBlob: undefined = unchanged, null = removed, Blob = new picture
   openSheet(isNew ? 'New booster' : 'Edit booster', '', `
+    <div class="cardpic" id="ebPic">${curPic ? `<img src="${curPic}" alt="">` : '<span style="font-size:24px">📷</span>Add card picture'}</div>
+    <div style="text-align:center;margin-bottom:12px"><button class="linkbtn ${curPic ? '' : 'hide'}" id="ebPicDel" style="color:var(--danger);font-size:12.5px">Remove picture</button></div>
     <button class="btn" id="ebShotBtn">📸 Scan this card</button>
     <input type="file" id="ebShot" accept="image/*" class="hide">
     <label class="lbl mt">Name</label><input id="ebName" value="${esc(b.name)}">
@@ -1088,6 +1186,9 @@ function editBooster(b, onDone, prefillName){
     <button class="btn primary mt" id="ebSave">${isNew ? 'Save booster' : 'Save changes'}</button>
     ${onDone ? '<button class="btn ghost mt6" id="ebBack">Back</button>' : ''}
     ${isNew ? '' : '<button class="btn danger mt6" id="ebDel">Delete from library</button>'}`);
+  const paintPic = () => { $('#ebPic').innerHTML = picURL ? `<img src="${picURL}" alt="">` : '<span style="font-size:24px">📷</span>Add card picture'; $('#ebPicDel').classList.toggle('hide', !picURL); };
+  $('#ebPic').onclick = async () => { const f = await pickPhoto(); if (!f) return; const blob = await cropImage(f, 0.74, 300); if (!blob) return; picBlob = blob; picURL = URL.createObjectURL(blob); paintPic(); };
+  $('#ebPicDel').onclick = () => { picBlob = null; picURL = null; paintPic(); };
   let rar = b.rarity;
   const paintRar = () => $$('#ebRar button').forEach(y => y.classList.toggle('on', y.dataset.v === rar));
   $('#ebRar').onclick = e => { const x = e.target.closest('button'); if (!x) return; rar = x.dataset.v; paintRar(); };
@@ -1112,8 +1213,9 @@ Return ONLY JSON: {"name":string|null,"rarity":"common"|"rare"|"epic"|"legendary
     } catch(err) { if (err.message === 'cancelled') toast('Cancelled'); else if (err.message !== 'no key') toast('⚠️ Gemini: ' + esc(err.message), 6000); }
     busy(false);
   };
-  $('#ebSave').onclick = () => {
+  $('#ebSave').onclick = async () => {
     const name = titleCase($('#ebName').value); if (!name) { toast('Give it a name'); return; }
+    const oldName = isNew ? null : b.name;
     const clash = findBooster(name);
     if (isNew) { if (clash) { toast('That booster already exists'); return; } boosters.push({name, rarity:rar, desc:$('#ebDesc').value.trim(), src:'manual', addedAt: Date.now()}); }
     else {
@@ -1124,13 +1226,19 @@ Return ONLY JSON: {"name":string|null,"rarity":"common"|"rare"|"epic"|"legendary
       }
       b.name = name; b.rarity = rar; b.desc = $('#ebDesc').value.trim();
     }
+    // card picture: new, removed, or carried over to a new name
+    try {
+      if (picBlob) { if (oldName && norm(oldName) !== norm(name)) await delImg([K.boost(oldName)]); await setImg([K.boost(name)], picBlob); }
+      else if (picBlob === null) await delImg([K.boost(oldName || name)]);
+      else if (oldName && norm(oldName) !== norm(name) && curPic) { const blob = await (await fetch(curPic)).blob(); await setImg([K.boost(name)], blob); await delImg([K.boost(oldName)]); }
+    } catch(e) { toast('⚠️ Couldn’t save the picture'); }
     touchBooster(name); renderSlots(); if (currentView==='boost') renderBoosters(); toast('Saved ✨');
     if (onDone) { closeSheet(); onDone(name); } else closeSheet();
   };
   if (!isNew) $('#ebDel').onclick = () => {
     const used = matches.some(m => m.my.includes(b.name) || m.opp.includes(b.name));
     if (!confirm(used ? 'This booster shows up in saved matches. It stays in those matches, but it will be removed from your library. Delete?' : 'Delete this booster?')) return;
-    boosters = boosters.filter(x => x !== b); persistB(); closeSheet(); renderBoosters(); if (onDone) onDone(null);
+    boosters = boosters.filter(x => x !== b); persistB(); delImg([K.boost(b.name)]).catch(()=>{}); closeSheet(); renderBoosters(); if (onDone) onDone(null);
   };
 }
 let afterScan = null;
@@ -1163,10 +1271,12 @@ Rules:
 
 /* ===================== SETTINGS ===================== */
 function renderSettings(){
+  $('#setAv').innerHTML = av(IMG.get(K.me), 64, settings.me || 'Me'); $('#setName').textContent = settings.me || 'You';
   $('#sKey').value = settings.key; $('#sModel').value = settings.model; $$('#segSpeed button').forEach(b => b.classList.toggle('on', b.dataset.v === settings.speed)); $('#sMe').value = settings.me;
   $('#verNote').textContent = `You're on ${APP_VERSION}. Your matches and boosters stay put when you update.`;
   $('#dataNote').textContent = `${matches.length} matches · ${boosters.length} boosters saved on this device.`;
 }
+$('#setAv').onclick = myPhotoMenu;
 $('#btnSaveSet').onclick = () => { settings.key = $('#sKey').value.trim(); settings.model = $('#sModel').value.trim(); settings.me = $('#sMe').value.trim(); save(LS.s, settings); toast('Settings saved ✨'); };
 $('#segSpeed').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.speed = b.dataset.v; save(LS.s, settings); renderSettings(); toast(b.dataset.v === 'fast' ? '⚡ Fast reading on' : '🎯 Careful reading on'); };
 $('#btnModels').onclick = async () => {
@@ -1182,13 +1292,20 @@ $('#btnModels').onclick = async () => {
   busy(false);
 };
 function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-$('#btnExport').onclick = () => download(`booster-intel-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({version:1, boosters, matches}, null, 1), 'application/json');
+$('#btnExport').onclick = async () => {
+  busy(true, 'Packing up your backup…');
+  const images = {}; try { for (const [k, v] of await idb.all()) images[k] = await blobToDataURL(v); } catch(e) {}
+  busy(false);
+  download(`booster-intel-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({version:2, boosters, matches, images}), 'application/json');
+};
 $('#btnImport').onclick = () => $('#importInput').click();
 $('#importInput').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.matches) || !Array.isArray(j.boosters)) throw new Error('Not a Booster Intel backup');
     if (!confirm(`Replace what's here with ${j.matches.length} matches and ${j.boosters.length} boosters from the backup?`)) return;
-    matches = j.matches; boosters = j.boosters; persistM(); persistB(); renderSettings(); toast('Restored ✨');
+    matches = j.matches; boosters = j.boosters; persistM(); persistB();
+    if (j.images) for (const [k, d] of Object.entries(j.images)) { try { await setImg([k], await (await fetch(d)).blob()); } catch(e) {} }
+    renderSettings(); toast('Restored ✨');
   } catch(err) { toast('⚠️ ' + esc(err.message)); }
 };
 $('#btnCsv').onclick = () => {
@@ -1207,7 +1324,8 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v22';
+loadImgs().then(() => { renderAvatars(); renderSlots(); renderHome(); });
+const APP_VERSION = 'v23';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
