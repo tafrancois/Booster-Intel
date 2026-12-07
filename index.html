@@ -99,6 +99,24 @@ textarea{min-height:64px;resize:vertical}
 .mu{border-left:2px solid var(--goldDim);padding-left:10px;margin:8px 0 2px}
 /* history */
 .match{cursor:pointer}
+.crow{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:8px;cursor:pointer}
+.crow>div:first-child{flex:1}
+.cname{font-weight:800;font-size:15px;line-height:1.3;margin-bottom:3px}
+.cpct{font-size:20px;font-weight:900}
+.chev{color:var(--muted);font-size:22px;font-weight:300}
+.bignum{font-size:34px;font-weight:900;flex:0 0 auto}
+.vsgroup{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.vsgroup.l{border-left-color:var(--loss)}.vsgroup.t{border-left-color:#666}
+.vsname{font-weight:800;margin-bottom:6px;line-height:1.3}
+.gl{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #222;cursor:pointer;font-size:14px}
+.gl:first-of-type{border-top:0}
+.tiles3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tiles3 .kpi{text-align:center;padding:14px 8px}
+.srow{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14.5px}
+.srow:first-child{border-top:0;padding-top:2px}
+.srow:last-child{padding-bottom:2px}
+.gl2{cursor:pointer}
+.chiptog.sm span{padding:6px 11px;font-size:12px}
 .ctitle{font-weight:800;font-size:15px}
 .csub{font-size:12px;color:var(--muted);margin:2px 0 12px}
 .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:-4px 0 8px}
@@ -263,8 +281,9 @@ details.more[open] summary:before{content:"− "}
 
 <!-- ============ STATS ============ -->
 <section class="view" id="v-stats">
-  <div class="filterbar" id="fbStats"></div>
-  <div id="statsBody"></div>
+  <div class="seg" id="segStatsTab"><button data-v="combos">Combos</button><button data-v="overall">Overall</button></div>
+  <div style="display:flex;justify-content:flex-end;margin-top:8px"><label class="chiptog sm"><input type="checkbox" id="fBots"><span>🤖 Include bot games</span></label></div>
+  <div id="statsBody" class="mt6"></div>
 </section>
 
 <!-- ============ MATCHUPS ============ -->
@@ -806,121 +825,6 @@ function filtered(){
 }
 
 
-/* ===================== GRAPHS ===================== */
-// chart colors checked for colorblind safety on the dark card: deeper gold for wins, blue for losses
-const CH = {win:'#b8922a', loss:'#4a8fe0', grid:'#2c2a25', text:'#9b9587', hi:'#f5f1e6', surf:'#181818'};
-const tip = () => $('#vizTip');
-function showTip(x, y, lines){
-  const t = tip(); t.textContent = '';
-  lines.forEach((ln, i) => { const d = document.createElement('div'); d.textContent = ln; if (i === 0) d.style.cssText = 'font-weight:800;color:#f5f1e6;font-size:15px'; else d.style.color = '#b8b2a5'; t.appendChild(d); });
-  t.style.display = 'block';
-  const w = t.offsetWidth, vw = window.innerWidth;
-  t.style.left = Math.min(vw - w - 8, Math.max(8, x - w/2)) + 'px';
-  t.style.top = Math.max(8, y - t.offsetHeight - 14) + 'px';
-}
-function hideTip(){ tip().style.display = 'none'; }
-document.addEventListener('scroll', hideTip, {passive:true});
-const chartW = () => Math.max(260, Math.min(680, ($('#statsBody').clientWidth || 360) - 30));
-// rounded at the data end, square at the baseline
-function colPath(x, y0, y1, w){
-  const r = Math.min(4, Math.abs(y1 - y0), w/2);
-  if (y1 < y0) return `M${x},${y0}V${y1+r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1+r}V${y0}Z`;
-  return `M${x},${y0}V${y1-r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1-r}V${y0}Z`;
-}
-
-function trendChart(L){
-  const games = L.filter(m => m.result !== 'tie');
-  if (games.length < 3) return {html:`<div class="note">Log 3 or more games to see your trend.</div>`};
-  const n = games.length, W = chartW(), H = 170, pl = 42, pr = 44, pt = 12, pb = 22;
-  const pts = games.map((m, i) => { const win = games.slice(Math.max(0, i-9), i+1); return Math.round(win.filter(x => x.result==='win').length / win.length * 100); });
-  const x = i => pl + (n === 1 ? 0 : i * (W - pl - pr) / (n - 1)), y = v => pt + (100 - v) * (H - pt - pb) / 100;
-  const line = pts.map((v, i) => `${i?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
-  const area = `${line}L${x(n-1).toFixed(1)},${y(0)}L${x(0)},${y(0)}Z`;
-  const grid = [0, 50, 100].map(v => `<line x1="${pl}" x2="${W-pr+8}" y1="${y(v)}" y2="${y(v)}" stroke="${CH.grid}" stroke-width="1"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${CH.text}">${v}%</text>`).join('');
-  const last = pts[n-1];
-  const svg = `<svg id="gTrend" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="Win rate over your last 10 games, game by game. Latest: ${last}%">
-    ${grid}
-    <path d="${area}" fill="${CH.win}" opacity=".12"/>
-    <path d="${line}" fill="none" stroke="${CH.win}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    <line id="gTrendX" x1="0" x2="0" y1="${pt}" y2="${H-pb}" stroke="${CH.text}" stroke-width="1" opacity="0"/>
-    <circle cx="${x(n-1)}" cy="${y(last)}" r="5" fill="${CH.win}" stroke="${CH.surf}" stroke-width="2"/>
-    <text x="${x(n-1)+9}" y="${y(last)+4}" font-size="13" font-weight="800" fill="${CH.hi}">${last}%</text>
-    <text x="${pl}" y="${H-4}" font-size="11" fill="${CH.text}">older</text>
-    <text x="${W-pr}" y="${H-4}" text-anchor="end" font-size="11" fill="${CH.text}">latest</text>
-  </svg>`;
-  const bind = () => {
-    const el = $('#gTrend'); if (!el) return;
-    const move = e => {
-      const r = el.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
-      const i = Math.max(0, Math.min(n-1, Math.round((sx - pl) / ((W - pl - pr) / Math.max(1, n-1)))));
-      const xl = $('#gTrendX'); xl.setAttribute('x1', x(i)); xl.setAttribute('x2', x(i)); xl.setAttribute('opacity', '.6');
-      const m = games[i];
-      showTip(r.left + x(i) * r.width / W, r.top + y(pts[i]) * r.height / H, [`${pts[i]}% win rate`, `after game ${i+1}${m.oppName ? ' · vs ' + m.oppName : ''}`, `(${m.result === 'win' ? 'won' : 'lost'} that one)`]);
-    };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move);
-    el.addEventListener('pointerleave', () => { hideTip(); $('#gTrendX').setAttribute('opacity','0'); });
-  };
-  return {html: svg, bind};
-}
-
-function marginChart(L){
-  const G = L.filter(m => m.myScore != null && m.oppScore != null && m.myScore > 0 && m.oppScore > 0 && m.myScore !== m.oppScore).slice(-20);
-  if (G.length < 2) return {html:`<div class="note">Log 2 or more games with scores to see this.</div>`};
-  const CAP = 300;
-  const vals = G.map(m => m.myScore > m.oppScore ? (m.myScore - m.oppScore) / m.oppScore * 100 : -(m.oppScore - m.myScore) / m.myScore * 100);
-  const shown = vals.map(v => Math.max(-CAP, Math.min(CAP, v)));
-  const W = chartW(), H = 190, pl = 50, pr = 6, pt = 18, pb = 18;
-  let hiV = Math.max(10, ...shown), loV = Math.min(-10, ...shown);
-  const nice = v => { const a = Math.abs(v); const step = a <= 50 ? 25 : a <= 200 ? 50 : 100; return Math.ceil(a / step) * step; };
-  hiV = Math.max(0, ...shown) > 0 ? nice(hiV) : 0; loV = Math.min(0, ...shown) < 0 ? -nice(loV) : 0;
-  const y = v => pt + (hiV - v) * (H - pt - pb) / (hiV - loV || 1);
-  const n = G.length, band = (W - pl - pr) / n, bw = Math.max(4, Math.min(24, band - 2));
-  const ticks = [hiV, 0, loV].filter((v, i, a) => a.indexOf(v) === i);
-  const grid = ticks.map(v => `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${CH.grid}" stroke-width="1"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${CH.text}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%</text>`).join('');
-  const iMax = shown.indexOf(Math.max(...shown)), iMin = shown.indexOf(Math.min(...shown));
-  const fmt = v => (v > 0 ? '+' : '−') + Math.round(Math.abs(v)) + '%' + (Math.abs(v) > CAP ? '+' : '');
-  const bars = shown.map((v, i) => {
-    const bx = pl + i * band + (band - bw) / 2;
-    const label = ((i === iMax && v > 0) || (i === iMin && v < 0)) ? `<text x="${Math.min(W - pr - 22, Math.max(pl + 22, bx + bw/2))}" y="${v > 0 ? y(v) - 5 : y(v) + 13}" text-anchor="middle" font-size="11" font-weight="800" fill="${CH.hi}">${fmt(vals[i])}</text>` : '';
-    return `<path class="gbar" data-i="${i}" d="${colPath(bx, y(0), y(v), bw)}" fill="${v > 0 ? CH.win : CH.loss}"/>${label}`;
-  }).join('');
-  const svg = `<div class="legend"><span><i style="background:${CH.win}"></i>Won by</span><span><i style="background:${CH.loss}"></i>Lost by</span></div>
-    <svg id="gMargin" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="How much higher the winner scored, for your last ${n} games with scores">${grid}${bars}
-    <text x="${pl}" y="${H-3}" font-size="11" fill="${CH.text}">older</text><text x="${W-pr}" y="${H-3}" text-anchor="end" font-size="11" fill="${CH.text}">latest</text></svg>`;
-  const bind = () => {
-    const el = $('#gMargin'); if (!el) return;
-    const move = e => {
-      const r = el.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
-      const i = Math.max(0, Math.min(n-1, Math.floor((sx - pl) / band)));
-      el.querySelectorAll('.gbar').forEach(b => b.style.opacity = (+b.dataset.i === i ? 1 : .45));
-      const m = G[i], v = vals[i];
-      showTip(r.left + (pl + i*band + band/2) * r.width / W, r.top + Math.min(y(shown[i]), y(0)) * r.height / H,
-        [v > 0 ? `You scored ${Math.round(v)}% higher` : `They scored ${Math.round(-v)}% higher`, `${m.myScore}–${m.oppScore}${m.oppName ? ' vs ' + m.oppName : ''}${m.quit === 'opp' ? ' · they quit' : m.quit === 'me' ? ' · you quit' : ''}`]);
-    };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move);
-    el.addEventListener('pointerleave', () => { hideTip(); el.querySelectorAll('.gbar').forEach(b => b.style.opacity = 1); });
-  };
-  return {html: svg, bind};
-}
-
-function loadoutChart(L){
-  const rows = [...groupBy(L, m => comboKey(m.my))].map(([k, l]) => ({k, r: rec(l)})).filter(x => x.r.rate != null)
-    .sort((a, b) => b.r.n - a.r.n || b.r.rate - a.r.rate).slice(0, 6).sort((a, b) => b.r.rate - a.r.rate);
-  if (!rows.length) return {html:`<div class="note">Log a few games to see this.</div>`};
-  const html = `<div class="hbars">` + rows.map((x, i) => `<div class="hb" data-i="${i}">
-      <div class="hbl">${esc(x.k.split(' + ').join(' · '))}</div>
-      <div class="hbt"><div class="hbmid"></div><div class="hbf" style="width:${Math.max(x.r.rate, 1.5)}%"></div><span class="hbv" style="left:min(calc(${x.r.rate}% + 6px), calc(100% - 36px))">${x.r.rate}%</span></div>
-    </div>`).join('') + `</div><div class="note mt6" style="font-size:11.5px">The line marks 50%. Tap a bar for the record.</div>`;
-  const bind = () => {
-    $$('.hb').forEach(el => el.addEventListener('pointerdown', () => {
-      const x = rows[+el.dataset.i], r = el.getBoundingClientRect();
-      showTip(r.left + r.width/2, r.top + 10, [`${x.r.rate}% wins`, `${x.r.w}W · ${x.r.l}L${x.r.t ? ' · ' + x.r.t + 'T' : ''} in ${x.r.n} game${x.r.n === 1 ? '' : 's'}`]);
-      setTimeout(hideTip, 2500);
-    }));
-  };
-  return {html, bind};
-}
-
 /* ===================== STATS ===================== */
 function rec(list){ const w = list.filter(m=>m.result==='win').length, l = list.filter(m=>m.result==='loss').length, t = list.filter(m=>m.result==='tie').length; return {w,l,t,n:list.length,rate: (w+l) ? Math.round(w/(w+l)*100) : null}; }
 function rateCls(r){ return r==null ? 'meh' : r >= 55 ? 'good' : r <= 45 ? 'bad' : 'meh'; }
@@ -929,98 +833,83 @@ function barHtml(w,l){ const tot = w+l || 1; return `<div class="bar"><i style="
 
 function groupBy(list, keyFn){ const g = new Map(); list.forEach(m => { const ks = [].concat(keyFn(m)); ks.forEach(k => { if (k==null) return; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }); }); return g; }
 
-function renderStats(){
-  filterBar('#fbStats', renderStats);
-  const L = filtered(); const out = $('#statsBody');
-  if (!L.length) { out.innerHTML = `<div class="empty">No matches here yet. Log a few games and your stats will show up ✨</div>`; return; }
-  const R = rec(L);
-  const scored = L.filter(m => m.myScore != null && m.oppScore != null && m.oppScore > 0 && m.myScore > 0);
-  const winsS = scored.filter(m=>m.result==='win'), lossS = scored.filter(m=>m.result==='loss');
-  const avg = a => a.length ? Math.round(a.reduce((s,x)=>s+x,0)/a.length) : null;
-  const winMargin = avg(winsS.map(m => (m.myScore-m.oppScore)/m.oppScore*100));
-  const lossMargin = avg(lossS.map(m => (m.oppScore-m.myScore)/m.myScore*100));
-  const oppQuit = L.filter(m=>m.quit==='opp').length, meQuit = L.filter(m=>m.quit==='me').length;
-  // streak
-  let streak = 0, sType = null; for (let i = L.length-1; i>=0; i--) { const r = L[i].result; if (r==='tie') break; if (!sType) sType = r; if (r===sType) streak++; else break; }
-
-  const gT = trendChart(L), gM = marginChart(L), gL = loadoutChart(L);
-  let h = `<div class="card"><div class="ctitle">Win rate over time</div><div class="csub">Out of your last 10 games, at each point</div>${gT.html}</div>
-    <div class="card"><div class="ctitle">How hard you won or lost</div><div class="csub">How much higher the winner scored, last 20 games</div>${gM.html}</div>
-    <div class="card"><div class="ctitle">Your loadouts</div><div class="csub">Win rate, your most-played loadouts</div>${gL.html}</div>
-    <div class="kpis">
-    <div class="kpi"><div class="v">${R.rate ?? '—'}%</div><div class="k">Win rate</div><div class="sub">${R.w}W · ${R.l}L${R.t?` · ${R.t}T`:''}</div></div>
-    <div class="kpi"><div class="v">${streak ? (sType==='win'?'🔥':'🥶')+streak : '—'}</div><div class="k">Current streak</div><div class="sub">${R.n} games logged</div></div>
-    <div class="kpi"><div class="v">${winMargin==null?'—':'+'+winMargin+'%'}</div><div class="k">Avg win margin</div><div class="sub">how much higher you score</div></div>
-    <div class="kpi"><div class="v" style="color:var(--loss)">${lossMargin==null?'—':'-'+lossMargin+'%'}</div><div class="k">Avg loss margin</div><div class="sub">how much higher they score</div></div>
-    <div class="kpi"><div class="v">😤 ${oppQuit}</div><div class="k">They rage quit</div><div class="sub">${pct(oppQuit,R.n)}% of games</div></div>
-    <div class="kpi"><div class="v">🏃 ${meQuit}</div><div class="k">You quit</div><div class="sub">${pct(meQuit,R.n)}% of games</div></div>
-  </div>`;
-
-  // extremes
-  const big = winsS.slice().sort((a,b)=>(b.myScore/b.oppScore)-(a.myScore/a.oppScore))[0];
-  const close = lossS.slice().sort((a,b)=>(a.oppScore-a.myScore)-(b.oppScore-b.myScore))[0];
-  const worst = lossS.slice().sort((a,b)=>(b.oppScore/b.myScore)-(a.oppScore/a.myScore))[0];
-  if (big || close || worst) {
-    h += `<h2>Highlights</h2><div class="card">`;
-    if (big) h += `<div class="stat"><div class="top"><div><b>👑 Biggest blowout</b><div class="margin">${big.myScore}–${big.oppScore} vs ${esc(who(big))} · ${marginText(big)}</div></div></div></div>`;
-    if (close) h += `<div class="stat"><div class="top"><div><b>😩 Closest loss</b><div class="margin">${close.myScore}–${close.oppScore} vs ${esc(who(close))} · lost by ${close.oppScore-close.myScore}</div></div></div></div>`;
-    if (worst && worst !== close) h += `<div class="stat"><div class="top"><div><b>💀 Worst beatdown</b><div class="margin">${worst.myScore}–${worst.oppScore} vs ${esc(who(worst))} · ${marginText(worst)}</div></div></div></div>`;
-    h += `</div>`;
-  }
-
-  // my combos
-  const combos = [...groupBy(L, m => comboKey(m.my))].map(([k,list]) => ({k, r:rec(list)})).sort((a,b)=> b.r.n - a.r.n || (b.r.rate??-1)-(a.r.rate??-1));
-  h += `<h2>My loadouts</h2><div class="card">` + combos.map(c => `<div class="stat"><div class="top"><div class="chips">${comboChips(c.k)}</div>${recHtml(c.r)}</div>${barHtml(c.r.w,c.r.l)}</div>`).join('') + `</div>`;
-
-  // singles (effective)
-  const single = new Map();
-  L.forEach(m => m.my.forEach(b => {
-    if (!single.has(b)) single.set(b, {brought:0, used:0, bench:0, w:0, l:0, rawW:0, rawL:0});
-    const s = single.get(b); s.brought++; const u = isUsed(m,b);
-    if (u) s.used++; else s.bench++;
-    if (m.result==='win') s.rawW++; if (m.result==='loss') s.rawL++;
-    if (m.result==='win' && u) s.w++; else if (m.result==='loss' || (m.result==='win' && !u)) s.l++;
-  }));
-  const singles = [...single].map(([k,s]) => ({k, s, rate: (s.w+s.l) ? Math.round(s.w/(s.w+s.l)*100) : null})).sort((a,b)=>(b.rate??-1)-(a.rate??-1) || b.s.brought-a.s.brought);
-  h += `<h2>My boosters, one by one</h2><div class="note" style="margin:-4px 2px 8px">A booster only gets credit for a win if you actually used it. Brought it and never used it? That counts as a loss for it.</div><div class="card">` +
-    singles.map(x => `<div class="stat"><div class="top"><div>${chip(x.k)}<div class="margin">brought ${x.s.brought} · used ${x.s.used}${x.s.bench?` · <span class="bad">benched ${x.s.bench}</span>`:''}</div></div>${recHtml({w:x.s.w,l:x.s.l,t:0,rate:x.rate})}</div>${barHtml(x.s.w,x.s.l)}</div>`).join('') + `</div>`;
-
-  // nemesis
-  const opp = [...groupBy(L, m => m.opp)].map(([k,list]) => ({k, r:rec(list)})).filter(x=>x.r.n>0).sort((a,b)=>(a.r.rate??101)-(b.r.rate??101) || b.r.n-a.r.n);
-  h += `<h2>😈 Nemesis boosters</h2><div class="note" style="margin:-4px 2px 8px">Opponent boosters ranked by your win rate when they bring them, worst first.</div><div class="card">` +
-    (opp.length ? opp.map(x => `<div class="stat"><div class="top"><div>${chip(x.k)}<div class="margin">faced ${x.r.n}×</div></div>${recHtml(x.r)}</div>${barHtml(x.r.w,x.r.l)}</div>`).join('') : `<div class="empty">No opponent boosters logged yet</div>`) + `</div>`;
-
-  // rage quit intel
-  const quitters = L.filter(m=>m.quit==='opp');
-  if (quitters.length) {
-    const mine = [...groupBy(quitters, m => comboKey(m.my))].sort((a,b)=>b[1].length-a[1].length).slice(0,5);
-    const theirs = [...groupBy(quitters, m => m.opp)].sort((a,b)=>b[1].length-a[1].length).slice(0,6);
-    h += `<h2>😤 Rage quit intel</h2><div class="card"><label class="lbl">Your loadouts that make them quit</label>` +
-      mine.map(([k,l]) => `<div class="stat"><div class="top"><div class="chips">${comboChips(k)}</div><div class="rec">${l.length}× <small>${pct(l.length, L.filter(m=>comboKey(m.my)===k).length)}% of games with it</small></div></div></div>`).join('') +
-      `<label class="lbl mt">Boosters quitters were holding</label><div class="chips">` + theirs.map(([k,l]) => chip(k) + `<span class="note" style="margin-right:8px">×${l.length}</span>`).join('') + `</div>`;
-    const rounds = quitters.filter(m=>m.quitRound); if (rounds.length) h += `<div class="note mt">They usually bail around round ${Math.round(avg(rounds.map(m=>m.quitRound)))}.</div>`;
-    h += `</div>`;
-  }
-
-  // mode split
-  if (FL.mode === 'all') {
-    const t = rec(L.filter(m=>m.mode==='tournament')), r = rec(L.filter(m=>m.mode==='regular'));
-    h += `<h2>Tournament vs regular</h2><div class="card"><div class="stat"><div class="top"><b>🏆 Tournament</b>${recHtml(t)}</div>${barHtml(t.w,t.l)}</div><div class="stat"><div class="top"><b>Regular</b>${recHtml(r)}</div>${barHtml(r.w,r.l)}</div></div>`;
-  }
-  if (FL.opp === 'all') {
-    const b = rec(L.filter(m=>m.bot)), p = rec(L.filter(m=>!m.bot));
-    h += `<h2>Real players vs bots</h2><div class="card"><div class="stat"><div class="top"><b>Real players</b>${recHtml(p)}</div>${barHtml(p.w,p.l)}</div><div class="stat"><div class="top"><b>🤖 Bot subs</b>${recHtml(b)}</div>${barHtml(b.w,b.l)}</div></div>`;
-  }
-
-  // opponents
-  const ops = [...groupBy(L.filter(m=>m.oppName), m => who(m))].filter(([k,l]) => l.length >= 2).sort((a,b)=>b[1].length-a[1].length).slice(0,10);
-  if (ops.length) {
-    h += `<h2>Repeat opponents</h2><div class="card">` + ops.map(([k,l]) => { const r = rec(l); const tr = l.map(m=>m.oppTrophies).filter(x=>x!=null).pop();
-      return `<div class="stat"><div class="top"><div><b>${esc(k)}</b><div class="margin">${tr!=null?`🏆 ${tr} · `:''}${l.length} games</div></div>${recHtml(r)}</div></div>`; }).join('') + `</div>`;
-  }
-  out.innerHTML = h;
-  [gT, gM, gL].forEach(g => g.bind && g.bind());
+let statsTab = 'combos', openCombo = null, statsBots = false;
+const comboName = key => key ? key.split(' + ').join(' · ') : 'Boosters not logged';
+const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), h = b.length >> 1; return Math.round(b.length % 2 ? b[h] : (b[h-1] + b[h]) / 2); };
+const marginPct = m => (m.myScore == null || m.oppScore == null || !m.myScore || !m.oppScore || m.myScore === m.oppScore) ? null
+  : m.myScore > m.oppScore ? Math.round((m.myScore - m.oppScore) / m.oppScore * 100) : -Math.round((m.oppScore - m.myScore) / m.myScore * 100);
+function gameLine(m){
+  const how = m.quit === 'opp' ? 'they quit 😤' : m.quit === 'me' ? 'you quit 🏃' : (m.myScore != null && m.oppScore != null) ? `${m.myScore}–${m.oppScore}` : '';
+  return `<div class="gl" data-id="${m.id}"><span>${esc(m.oppName || 'Unknown')}${m.oppNum ? ` <span class="note">#${esc(m.oppNum)}</span>` : ''}</span><span class="note">${how}</span></div>`;
 }
+function groupCards(list, kind){
+  if (!list.length) return `<div class="empty" style="padding:10px">None yet</div>`;
+  const g = [...groupBy(list, m => comboKey(m.opp) || '')].sort((a, b) => b[1].length - a[1].length);
+  return g.map(([k, l]) => `<div class="vsgroup ${kind}"><div class="vsname">${esc(comboName(k))}${l.length > 1 ? ` <span class="note">×${l.length}</span>` : ''}</div>${l.map(gameLine).join('')}</div>`).join('');
+}
+function renderStats(){
+  $$('#segStatsTab button').forEach(b => b.classList.toggle('on', b.dataset.v === statsTab));
+  $('#fBots').checked = statsBots;
+  const L = matches.filter(m => statsBots || !m.bot);
+  const out = $('#statsBody');
+  if (!L.length) { out.innerHTML = `<div class="empty">No games yet. Log a match and your stats show up here 💛</div>`; return; }
+
+  if (statsTab === 'combos' && openCombo) {
+    const games = L.filter(m => comboKey(m.my) === openCombo).slice().reverse();
+    const r = rec(games), oq = games.filter(m => m.quit === 'opp').length, mq = games.filter(m => m.quit === 'me').length;
+    out.innerHTML = `<button class="linkbtn" id="comboBack">‹ All combos</button>
+      <div class="card gold mt6"><div class="ctitle" style="font-size:17px">${esc(comboName(openCombo))}</div>
+        <div class="row mt" style="gap:8px;align-items:baseline"><span class="bignum good">${r.rate ?? '—'}${r.rate != null ? '%' : ''}</span><span class="note" style="font-size:15px">${r.w} won · ${r.l} lost${r.t ? ` · ${r.t} tied` : ''}</span></div>
+        ${(oq || mq) ? `<div class="note mt6">${oq ? `😤 They quit ${oq}×` : ''}${oq && mq ? ' · ' : ''}${mq ? `🏃 You quit ${mq}×` : ''}</div>` : ''}
+      </div>
+      <div class="lblrow"><span class="lbl2">🏆 Beat</span><span class="note">${r.w}</span></div>
+      ${groupCards(games.filter(m => m.result === 'win'), 'w')}
+      <div class="lblrow"><span class="lbl2" style="color:var(--loss)">💙 Lost to</span><span class="note">${r.l}</span></div>
+      ${groupCards(games.filter(m => m.result === 'loss'), 'l')}
+      ${r.t ? `<div class="lblrow"><span class="lbl2" style="color:var(--muted)">Tied</span></div>${groupCards(games.filter(m => m.result === 'tie'), 't')}` : ''}`;
+    $('#comboBack').onclick = () => { openCombo = null; renderStats(); window.scrollTo(0, 0); };
+    out.querySelectorAll('.gl').forEach(el => el.onclick = () => openMatch(el.dataset.id));
+    return;
+  }
+
+  if (statsTab === 'combos') {
+    const combos = [...groupBy(L, m => comboKey(m.my))].map(([k, l]) => ({k, r: rec(l), last: Math.max(...l.map(m => +new Date(m.ts)))})).sort((a, b) => b.last - a.last);
+    out.innerHTML = combos.map(c => `<div class="crow" data-k="${esc(c.k)}">
+        <div style="min-width:0"><div class="cname">${esc(comboName(c.k))}</div><div class="note">${c.r.w} won · ${c.r.l} lost</div></div>
+        <div class="cpct ${rateCls(c.r.rate)}">${c.r.rate ?? '—'}${c.r.rate != null ? '%' : ''}</div><div class="chev">›</div></div>`).join('');
+    out.querySelectorAll('.crow').forEach(el => el.onclick = () => { openCombo = el.dataset.k; renderStats(); window.scrollTo(0, 0); });
+    return;
+  }
+
+  // overall
+  const R = rec(L), n = L.length;
+  const oq = L.filter(m => m.quit === 'opp').length, mq = L.filter(m => m.quit === 'me').length;
+  const mg = L.map(m => ({m, p: marginPct(m)})).filter(x => x.p != null);
+  const wins = mg.filter(x => x.p > 0), losses = mg.filter(x => x.p < 0);
+  const best = wins.sort((a, b) => b.p - a.p)[0], worst = losses.sort((a, b) => a.p - b.p)[0];
+  const who2 = m => esc(m.oppName || 'Unknown');
+  out.innerHTML = `
+    <div class="tiles3">
+      <div class="kpi"><div class="v">${R.w}</div><div class="k">Wins</div></div>
+      <div class="kpi"><div class="v" style="color:var(--loss)">${R.l}</div><div class="k">Losses</div></div>
+      <div class="kpi"><div class="v">${R.rate ?? '—'}${R.rate != null ? '%' : ''}</div><div class="k">Win rate</div></div>
+    </div>
+    <div class="lblrow"><span class="lbl2">Rage quits</span></div>
+    <div class="card">
+      <div class="srow"><span>😤 They quit</span><span><b>${oq}</b> <span class="note">· ${pct(oq, n)}% of games</span></span></div>
+      <div class="srow"><span>🏃 You quit</span><span><b>${mq}</b> <span class="note">· ${pct(mq, n)}% of games</span></span></div>
+    </div>
+    <div class="lblrow"><span class="lbl2">Margins</span><span class="note">games with a final score</span></div>
+    <div class="card">
+      <div class="srow"><span>Typical win</span><span>${wins.length ? `you score <b class="good">${median(wins.map(x => x.p))}% higher</b>` : '<span class="note">—</span>'}</span></div>
+      <div class="srow"><span>Typical loss</span><span>${losses.length ? `they score <b style="color:var(--loss)">${median(losses.map(x => -x.p))}% higher</b>` : '<span class="note">—</span>'}</span></div>
+      ${best ? `<div class="srow gl2" data-id="${best.m.id}"><span>👑 Biggest win</span><span>+${best.p}% <span class="note">vs ${who2(best.m)}</span></span></div>` : ''}
+      ${worst ? `<div class="srow gl2" data-id="${worst.m.id}"><span>Worst loss</span><span>${worst.p}% <span class="note">vs ${who2(worst.m)}</span></span></div>` : ''}
+    </div>`;
+  out.querySelectorAll('.gl2').forEach(el => el.onclick = () => openMatch(el.dataset.id));
+}
+$('#segStatsTab').onclick = e => { const b = e.target.closest('button'); if (!b) return; statsTab = b.dataset.v; openCombo = null; renderStats(); };
+$('#fBots').onchange = e => { statsBots = e.target.checked; renderStats(); };
 
 /* ===================== MATCHUPS ===================== */
 let CF = [null,null,null];
@@ -1081,7 +970,7 @@ function openMatch(id){
   const m = matches.find(x => x.id === id); if (!m) return;
   openSheet('Match', '', `${matchCard(m)}<div class="grid2"><button class="btn primary" id="mEdit">✏️ Edit</button><button class="btn danger" id="mDel">🗑 Delete</button></div>`);
   $('#mEdit').onclick = () => { closeSheet(); editMatch(m); };
-  $('#mDel').onclick = () => { if (!confirm('Delete this match?')) return; matches = matches.filter(x => x.id !== m.id); persistM(); closeSheet(); if (currentView==='hist') renderHistory(); else renderHome(); toast('Deleted'); };
+  $('#mDel').onclick = () => { if (!confirm('Delete this match?')) return; matches = matches.filter(x => x.id !== m.id); persistM(); closeSheet(); if (currentView==='hist') renderHistory(); else if (currentView==='stats') renderStats(); else renderHome(); toast('Deleted'); };
 }
 $('#histOut').onclick = e => { const c = e.target.closest('.match'); if (c) openMatch(c.dataset.id); };
 
@@ -1267,7 +1156,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v16';
+const APP_VERSION = 'v17';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
