@@ -286,18 +286,7 @@ details.more[open] summary:before{content:"− "}
   <div id="statsBody" class="mt6"></div>
 </section>
 
-<!-- ============ MATCHUPS ============ -->
-<section class="view" id="v-match">
-  <div class="filterbar" id="fbMatch"></div>
-  <h2>Counter finder</h2>
-  <div class="card gold">
-    <div class="note" style="margin-bottom:10px">Pick the opponent boosters you're worried about. You'll see which of your combos have done best against players who brought them.</div>
-    <div class="grid3" id="cfSlots"></div>
-    <div id="cfOut" class="mt"></div>
-  </div>
-  <h2>Combo vs combo</h2>
-  <div id="cvcOut"></div>
-</section>
+
 
 <!-- ============ HISTORY ============ -->
 <section class="view" id="v-hist">
@@ -360,7 +349,6 @@ details.more[open] summary:before{content:"− "}
 <nav id="nav">
   <button data-v="home" class="on"><span class="i">🏠</span>Home</button>
   <button data-v="stats"><span class="i">📊</span>Stats</button>
-  <button data-v="match"><span class="i">⚔️</span>Matchups</button>
   <button data-v="hist"><span class="i">📜</span>History</button>
   <button data-v="boost"><span class="i">🃏</span>Boosters</button>
   <button data-v="set"><span class="i">⚙️</span></button>
@@ -453,7 +441,6 @@ function show(v){
   window.scrollTo(0,0);
   if (v==='home') renderHome();
   if (v==='stats') renderStats();
-  if (v==='match') renderMatchups();
   if (v==='hist') renderHistory();
   if (v==='boost') renderBoosters();
   if (v==='set') renderSettings();
@@ -832,6 +819,90 @@ function barHtml(w,l){ const tot = w+l || 1; return `<div class="bar"><i style="
 
 function groupBy(list, keyFn){ const g = new Map(); list.forEach(m => { const ks = [].concat(keyFn(m)); ks.forEach(k => { if (k==null) return; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }); }); return g; }
 
+/* ---------- wins & losses over time ---------- */
+// colors checked for colorblind safety on the dark card: deeper gold for wins (up), blue for losses (down)
+const CH = {win:'#b8922a', loss:'#4a8fe0', grid:'#2c2a25', text:'#9b9587', hi:'#f5f1e6'};
+let wlRange = load('bi_wlRange', 'week');
+function showTip(x, y, lines){
+  const t = $('#vizTip'); t.textContent = '';
+  lines.forEach((ln, i) => { const d = document.createElement('div'); d.textContent = ln; d.style.cssText = i === 0 ? 'font-weight:800;color:#f5f1e6;font-size:14px' : 'color:#b8b2a5'; t.appendChild(d); });
+  t.style.display = 'block';
+  t.style.left = Math.min(window.innerWidth - t.offsetWidth - 8, Math.max(8, x - t.offsetWidth/2)) + 'px';
+  t.style.top = Math.max(8, y - t.offsetHeight - 12) + 'px';
+}
+function hideTip(){ $('#vizTip').style.display = 'none'; }
+document.addEventListener('scroll', hideTip, {passive:true});
+// rounded at the data end, square at the baseline
+function colPath(x, y0, y1, w){
+  const r = Math.min(4, Math.abs(y1 - y0), w/2);
+  if (y1 < y0) return `M${x},${y0}V${y1+r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1+r}V${y0}Z`;
+  return `M${x},${y0}V${y1-r}Q${x},${y1} ${x+r},${y1}H${x+w-r}Q${x+w},${y1} ${x+w},${y1-r}V${y0}Z`;
+}
+function wlBuckets(L){
+  const now = new Date(), sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = (d, i) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
+  const md = d => d.toLocaleDateString(undefined, {month:'short', day:'numeric'});
+  const B = [];
+  if (wlRange === 'day') {
+    const s0 = sod(now);
+    for (let h = 0; h < 24; h++) { const a = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate(), h), b = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate(), h + 1);
+      B.push({a, b, label: h % 6 === 0 ? a.toLocaleTimeString(undefined, {hour:'numeric'}) : '', tip: a.toLocaleTimeString(undefined, {hour:'numeric'}) + ' – ' + b.toLocaleTimeString(undefined, {hour:'numeric'})}); }
+    return {B, unit: 'Today'};
+  }
+  if (wlRange === 'week' || wlRange === 'month') {
+    const n = wlRange === 'week' ? 7 : 30, s0 = day(sod(now), -(n - 1));
+    for (let i = 0; i < n; i++) { const a = day(s0, i), b = day(s0, i + 1);
+      B.push({a, b, label: n === 7 ? a.toLocaleDateString(undefined, {weekday:'short'}) : (n - 1 - i) % 7 === 0 ? md(a) : '', tip: a.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'})}); }
+    return {B, unit: n === 7 ? 'Last 7 days' : 'Last 30 days'};
+  }
+  // all time: pick a bucket size that fits
+  if (!L.length) return {B, unit: 'All time'};
+  const first = sod(new Date(Math.min(...L.map(m => +new Date(m.ts))))), span = Math.round((sod(now) - first) / 864e5) + 1;
+  if (span <= 31) { for (let i = 0; i < span; i++) { const a = day(first, i); B.push({a, b: day(first, i + 1), label: '', tip: md(a)}); } }
+  else if (span <= 26 * 7) { const s0 = day(first, -first.getDay()); for (let a = s0; a <= now; a = day(a, 7)) B.push({a, b: day(a, 7), label: '', tip: 'Week of ' + md(a)}); }
+  else { for (let a = new Date(first.getFullYear(), first.getMonth(), 1); a <= now; a = new Date(a.getFullYear(), a.getMonth() + 1, 1)) B.push({a, b: new Date(a.getFullYear(), a.getMonth() + 1, 1), label: '', tip: a.toLocaleDateString(undefined, {month:'long', year:'numeric'})}); }
+  const step = Math.max(1, Math.ceil(B.length / 5));
+  B.forEach((x, i) => { if ((B.length - 1 - i) % step === 0) x.label = B.length > 12 && span > 26 * 7 ? x.a.toLocaleDateString(undefined, {month:'short'}) : md(x.a); });
+  return {B, unit: 'All time'};
+}
+function wlChart(L){
+  const {B, unit} = wlBuckets(L);
+  B.forEach(x => { x.w = 0; x.l = 0; });
+  L.forEach(m => { const t = new Date(m.ts); const x = B.find(x => t >= x.a && t < x.b); if (x) { if (m.result === 'win') x.w++; else if (m.result === 'loss') x.l++; } });
+  const tw = B.reduce((s, x) => s + x.w, 0), tl = B.reduce((s, x) => s + x.l, 0);
+  const seg = `<div class="seg small" id="segWL">${[['day','Day'],['week','Week'],['month','Month'],['all','All time']].map(([v, t]) => `<button data-v="${v}" class="${wlRange === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const head = `<div class="ctitle">Wins & losses over time</div><div class="csub">${unit}: <b class="good">${tw} won</b> · <b style="color:var(--loss)">${tl} lost</b></div>`;
+  if (!tw && !tl) return {html: `<div class="card">${head}${seg}<div class="empty" style="padding:22px 8px 8px">No games in this range</div></div>`};
+  const W = Math.max(260, Math.min(680, ($('#statsBody').clientWidth || 360) - 30)), H = 180, pl = 26, pr = 4, pt = 10, pb = 22;
+  const mx = Math.max(1, ...B.map(x => Math.max(x.w, x.l)));
+  const zero = pt + (H - pt - pb) / 2, sc = (H - pt - pb) / 2 / mx;
+  const n = B.length, band = (W - pl - pr) / n, bw = Math.max(2, Math.min(24, band - 2));
+  const ticks = `<line x1="${pl}" x2="${W-pr}" y1="${zero}" y2="${zero}" stroke="${CH.grid}"/>
+    <text x="${pl-6}" y="${zero - mx*sc + 4}" text-anchor="end" font-size="11" fill="${CH.text}">${mx}</text>
+    <text x="${pl-6}" y="${zero + 4}" text-anchor="end" font-size="11" fill="${CH.text}">0</text>
+    <text x="${pl-6}" y="${zero + mx*sc + 4}" text-anchor="end" font-size="11" fill="${CH.text}">${mx}</text>`;
+  const bars = B.map((x, i) => { const bx = pl + i * band + (band - bw) / 2;
+    return (x.w ? `<path class="wlb" data-i="${i}" d="${colPath(bx, zero - 1, zero - 1 - x.w * sc, bw)}" fill="${CH.win}"/>` : '') +
+           (x.l ? `<path class="wlb" data-i="${i}" d="${colPath(bx, zero + 1, zero + 1 + x.l * sc, bw)}" fill="${CH.loss}"/>` : '') +
+           (x.label ? `<text x="${Math.min(W - pr - 14, Math.max(pl + 14, bx + bw/2))}" y="${H - 5}" text-anchor="middle" font-size="10.5" fill="${CH.text}">${esc(x.label)}</text>` : ''); }).join('');
+  const html = `<div class="card">${head}${seg}
+    <div class="legend" style="margin:12px 0 4px"><span><i style="background:${CH.win}"></i>Wins ↑</span><span><i style="background:${CH.loss}"></i>Losses ↓</span></div>
+    <svg id="gWL" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="${unit}: ${tw} wins and ${tl} losses">${ticks}${bars}</svg></div>`;
+  const bind = () => {
+    const el = $('#gWL'); if (!el) return;
+    const move = e => {
+      const r = el.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width;
+      const i = Math.max(0, Math.min(n - 1, Math.floor((sx - pl) / band))), x = B[i];
+      el.querySelectorAll('.wlb').forEach(b => b.style.opacity = +b.dataset.i === i ? 1 : .4);
+      showTip(r.left + (pl + i * band + band / 2) * r.width / W, r.top + (zero - x.w * sc) * r.height / H,
+        [x.tip, x.w || x.l ? `${x.w} win${x.w === 1 ? '' : 's'} · ${x.l} loss${x.l === 1 ? '' : 'es'}` : 'No games']);
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move);
+    el.addEventListener('pointerleave', () => { hideTip(); el.querySelectorAll('.wlb').forEach(b => b.style.opacity = 1); });
+  };
+  return {html, bind};
+}
+
 let statsTab = 'combos', openCombo = null, statsBots = false;
 const comboName = key => key ? key.split(' + ').join(' · ') : 'Boosters not logged';
 const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), h = b.length >> 1; return Math.round(b.length % 2 ? b[h] : (b[h-1] + b[h]) / 2); };
@@ -898,12 +969,14 @@ function renderStats(){
   const wins = mg.filter(x => x.p > 0), losses = mg.filter(x => x.p < 0);
   const best = wins.sort((a, b) => b.p - a.p)[0], worst = losses.sort((a, b) => a.p - b.p)[0];
   const who2 = m => esc(m.oppName || 'Unknown');
+  const wl = wlChart(L);
   out.innerHTML = `
     <div class="tiles3">
       <div class="kpi"><div class="v">${R.w}</div><div class="k">Wins</div></div>
       <div class="kpi"><div class="v" style="color:var(--loss)">${R.l}</div><div class="k">Losses</div></div>
       <div class="kpi"><div class="v">${R.rate ?? '—'}${R.rate != null ? '%' : ''}</div><div class="k">Win rate</div></div>
     </div>
+    <div class="mt">${wl.html}</div>
     <div class="lblrow"><span class="lbl2">Rage quits</span></div>
     <div class="card">
       <div class="srow"><span>😤 They quit</span><span><b>${oq}</b> <span class="note">· ${pct(oq, n)}% of games</span></span></div>
@@ -917,43 +990,11 @@ function renderStats(){
       ${worst ? `<div class="srow gl2" data-id="${worst.m.id}"><span>Worst loss</span><span>${worst.p}% <span class="note">vs ${who2(worst.m)}</span></span></div>` : ''}
     </div>`;
   out.querySelectorAll('.gl2').forEach(el => el.onclick = () => openMatch(el.dataset.id));
+  wl.bind && wl.bind();
+  $('#segWL').onclick = e => { const b = e.target.closest('button'); if (!b) return; wlRange = b.dataset.v; save('bi_wlRange', wlRange); hideTip(); renderStats(); };
 }
 $('#segStatsTab').onclick = e => { const b = e.target.closest('button'); if (!b) return; statsTab = b.dataset.v; openCombo = null; renderStats(); };
 $('#fBots').onchange = e => { statsBots = e.target.checked; renderStats(); };
-
-/* ===================== MATCHUPS ===================== */
-let CF = [null,null,null];
-function renderMatchups(){
-  filterBar('#fbMatch', renderMatchups);
-  const L = filtered();
-  $('#cfSlots').innerHTML = CF.map((n,i)=>slotHtml(n,i,'cf')).join('');
-  // counter finder
-  const sel = CF.filter(Boolean);
-  if (!sel.length) $('#cfOut').innerHTML = `<div class="note">Pick 1–3 boosters above ☝️</div>`;
-  else {
-    const hits = L.filter(m => sel.every(s => m.opp.includes(s)));
-    if (!hits.length) $('#cfOut').innerHTML = `<div class="empty">You haven't faced ${sel.length>1?'that combo':'that booster'} yet</div>`;
-    else {
-      const g = [...groupBy(hits, m => comboKey(m.my))].map(([k,l]) => ({k, r:rec(l)})).sort((a,b)=>(b.r.rate??-1)-(a.r.rate??-1) || b.r.n-a.r.n);
-      const R = rec(hits);
-      $('#cfOut').innerHTML = `<div class="note" style="margin-bottom:6px">Overall vs this: <b class="${rateCls(R.rate)}">${R.rate??'—'}%</b> (${R.w}W · ${R.l}L) in ${R.n} games</div>` +
-        g.map((x,i) => `<div class="stat"><div class="top"><div class="chips">${i===0 && x.r.rate!=null && x.r.rate>=50 ? '<span class="badge w">best</span>':''}${comboChips(x.k)}</div>${recHtml(x.r)}</div>${barHtml(x.r.w,x.r.l)}</div>`).join('');
-    }
-  }
-  // combo vs combo
-  const mine = [...groupBy(L, m => comboKey(m.my))].sort((a,b)=>b[1].length-a[1].length);
-  $('#cvcOut').innerHTML = mine.length ? mine.map(([k,list]) => {
-    const r = rec(list);
-    const vs = [...groupBy(list, m => comboKey(m.opp) || '(unknown)')].map(([ok,l]) => ({ok, r:rec(l)})).sort((a,b)=>b.r.n-a.r.n || (a.r.rate??101)-(b.r.rate??101));
-    return `<div class="card"><div class="top" style="display:flex;justify-content:space-between;gap:8px"><div class="chips">${comboChips(k)}</div>${recHtml(r)}</div>
-      ${vs.map(v => `<div class="mu"><div class="vs">VS</div><div class="top" style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div class="chips">${v.ok==='(unknown)'?'<span class="note">boosters not logged</span>':comboChips(v.ok)}</div>${recHtml(v.r)}</div></div>`).join('')}</div>`;
-  }).join('') : `<div class="empty">No matches here yet</div>`;
-}
-$('#cfSlots').addEventListener('click', e => {
-  const x = e.target.closest('[data-x]'); if (x) { CF[+x.dataset.x] = null; renderMatchups(); return; }
-  const s = e.target.closest('.slot'); if (!s) return; const i = +s.dataset.i;
-  openPicker(`Opponent booster ${i+1}`, 'opp', name => { CF[i] = name; renderMatchups(); });
-});
 
 /* ===================== HISTORY ===================== */
 function matchCard(m){
@@ -1079,7 +1120,7 @@ Return ONLY JSON: {"name":string|null,"rarity":"common"|"rare"|"epic"|"legendary
       if (clash && clash !== b) { toast('Another booster already has that name'); return; }
       if (name !== b.name) { // rename everywhere
         const old = b.name; matches.forEach(m => ['my','opp','myUsed'].forEach(k => { if (m[k]) m[k] = m[k].map(n => n===old ? name : n); })); persistM();
-        F.my = F.my.map(n => n===old?name:n); F.opp = F.opp.map(n => n===old?name:n); CF = CF.map(n => n===old?name:n);
+        F.my = F.my.map(n => n===old?name:n); F.opp = F.opp.map(n => n===old?name:n);
       }
       b.name = name; b.rarity = rar; b.desc = $('#ebDesc').value.trim();
     }
@@ -1166,7 +1207,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v20';
+const APP_VERSION = 'v22';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
