@@ -1,7 +1,7 @@
 {
   "name": "Booster Intel",
   "short_name": "Booster Intel",
-  "description": "Word Domination booster analytics: loadouts, matchups, rage quits.",
+  "description": "Word Domination booster analytics: combos, matchups, rage quits.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

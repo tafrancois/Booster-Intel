@@ -291,7 +291,7 @@ details.more[open] summary:before{content:"− "}
   <div class="filterbar" id="fbMatch"></div>
   <h2>Counter finder</h2>
   <div class="card gold">
-    <div class="note" style="margin-bottom:10px">Pick the opponent boosters you're worried about. You'll see which of your loadouts have done best against players who brought them.</div>
+    <div class="note" style="margin-bottom:10px">Pick the opponent boosters you're worried about. You'll see which of your combos have done best against players who brought them.</div>
     <div class="grid3" id="cfSlots"></div>
     <div id="cfOut" class="mt"></div>
   </div>
@@ -584,7 +584,7 @@ function renderSlots(){
   const s = e.target.closest('.slot'); if (!s) return;
   const side = s.dataset.side, i = +s.dataset.i;
   openPicker(side==='my' ? `My booster ${i+1}` : `Their booster ${i+1}`, side, name => {
-    if (name && F[side].some((n,j)=>j!==i && n===name)) { toast('Already in this loadout'); return; }
+    if (name && F[side].some((n,j)=>j!==i && n===name)) { toast('Already in this combo'); return; }
     F[side][i] = name; if (side==='my') F.used[i] = true; renderSlots();
   });
 }));
@@ -606,7 +606,7 @@ function renderForm(){
 
 $('#btnSame').onclick = () => {
   const last = matches[matches.length-1]; if (!last) { toast('No saved games yet'); return; }
-  F.my = [...last.my, null, null, null].slice(0,3); F.used = [true,true,true]; F.mode = last.mode; renderForm(); toast('⚡ Loaded your last loadout');
+  F.my = [...last.my, null, null, null].slice(0,3); F.used = [true,true,true]; F.mode = last.mode; renderForm(); toast('⚡ Loaded your last combo');
 };
 $('#btnClear').onclick = () => { if (confirm('Clear the form?')) { const mode = F.mode; F = blankForm(); F.mode = mode; renderForm(); $('#shotPreview').innerHTML=''; } };
 $('#btnCancelEdit').onclick = () => { F = blankForm(); F.mode = load('bi_lastMode','regular'); renderForm(); show('home'); };
@@ -635,7 +635,7 @@ $('#btnSave').onclick = () => {
   toast(`${icon} ${wasEdit?'Updated':'Saved'}!${quitTxt}${mt ? '<br><span style="font-weight:500">'+mt+'</span>' : ''}`, 4500);
   const keep = {mode:F.mode, my:[...F.my], trackUsed:F.trackUsed};
   F = blankForm(); F.mode = keep.mode;
-  if (!wasEdit) { F.my = keep.my; F.trackUsed = keep.trackUsed; } // keep loadout for the next game
+  if (!wasEdit) { F.my = keep.my; F.trackUsed = keep.trackUsed; } // keep my combo for the next game
   $('#shotPreview').innerHTML = ''; renderForm(); show('home');
 };
 
@@ -754,7 +754,7 @@ RULES:
     persistB();
     const fill = (arr) => { const out = [...new Set((arr||[]).filter(Boolean))].slice(0,3).map(n => ensureBooster(n)); while (out.length < 3) out.push(null); return out; };
     if (r.myBoosters?.length) { F.my = fill(r.myBoosters); F.used = [true,true,true]; }
-    // my cards show art only, so if none were read and my slots are empty, use my last loadout
+    // my cards show art only, so if none were read and my slots are empty, use my last combo
     let usedLast = false;
     if (!F.my.some(Boolean) && matches.length) { F.my = [...matches[matches.length-1].my, null, null, null].slice(0,3); F.used = [true,true,true]; usedLast = true; }
     if (r.oppBoosters?.length) F.opp = fill(r.oppBoosters);
@@ -787,7 +787,7 @@ RULES:
     const got = [r.oppName && 'their name', r.oppNum && 'their #', nOpp && `${nOpp} of their boosters`, (r.myScore != null && r.oppScore != null) && 'the score', descs && `${descs} description${descs > 1 ? 's' : ''}`].filter(Boolean);
     const quitNote = F.quit === 'me' ? 'You rage quit. ' : F.quit === 'opp' ? 'They rage quit 😤 ' : '';
     const miss = [!r.oppName && 'their name', !r.oppNum && 'their #', !nOpp && 'their boosters', (F.quit === 'none' && (r.myScore == null || r.oppScore == null)) && 'the score'].filter(Boolean);
-    if (usedLast) got.push('your last loadout (change it if you switched)');
+    if (usedLast) got.push('your last combo (change it if you switched)');
     toast(`${quitNote}✨ Got ${got.length ? got.join(', ') : 'nothing new'}${miss.length ? `<br><span style="font-weight:500;color:var(--muted)">Missed ${miss.join(', ')}. Fill those in, or try 🎯 Careful in Settings</span>` : ''}`, 6500);
   } catch(err) { if (err.message === 'cancelled') toast('Cancelled'); else if (err.message !== 'no key') toast('⚠️ Gemini: ' + esc(err.message), 6000); }
   busy(false);
@@ -1155,7 +1155,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
-const APP_VERSION = 'v18';
+const APP_VERSION = 'v19';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
