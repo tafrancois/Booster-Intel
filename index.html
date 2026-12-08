@@ -1016,7 +1016,7 @@ function renderStats(){
   $('#fBots').checked = statsBots;
   const L = matches.filter(m => statsBots || !m.bot);
   const out = $('#statsBody');
-  if (!L.length) { out.innerHTML = `<div class="empty">No games yet. Log a match and your stats show up here 💛</div>`; return; }
+  if (!L.length && !(statsTab === 'combos' && savedCombos.length)) { out.innerHTML = (statsTab === 'combos' ? `<button class="btn" id="btnNewCombo">＋ New combo</button>` : '') + `<div class="empty">No games yet. Log a match and your stats show up here 💛</div>`; if ($('#btnNewCombo')) $('#btnNewCombo').onclick = () => newComboSheet(); return; }
 
   if (statsTab === 'combos' && openCombo) {
     const games = L.filter(m => comboKey(m.my) === openCombo).slice().reverse();
@@ -1045,6 +1045,10 @@ function renderStats(){
       ${groupCards(games.filter(m => m.result === 'loss'), 'l')}
       ${r.t ? `<div class="lblrow"><span class="lbl2" style="color:var(--muted)">Tied</span></div>${groupCards(games.filter(m => m.result === 'tie'), 't')}` : ''}`;
     $('#comboBack').onclick = () => { openCombo = null; renderStats(); window.scrollTo(0, 0); };
+    if (!matches.some(m => comboKey(m.my) === openCombo) && savedCombos.some(c => c.k === openCombo)) {
+      out.insertAdjacentHTML('beforeend', `<button class="btn danger mt" id="comboDel">Remove this combo</button>`);
+      $('#comboDel').onclick = () => { if (!confirm('Remove this combo?')) return; savedCombos = savedCombos.filter(c => c.k !== openCombo); persistC(); openCombo = null; renderStats(); };
+    }
     out.querySelectorAll('.gl').forEach(el => el.onclick = () => openMatch(el.dataset.id));
     cg.bind && cg.bind();
     $('#segWL').onclick = e => { const b = e.target.closest('button'); if (!b) return; wlRange = b.dataset.v; save('bi_wlRange', wlRange); hideTip(); const y0 = window.scrollY; renderStats(); window.scrollTo(0, y0); };
@@ -1052,11 +1056,14 @@ function renderStats(){
   }
 
   if (statsTab === 'combos') {
-    const combos = [...groupBy(L, m => comboKey(m.my))].map(([k, l]) => ({k, r: rec(l), last: Math.max(...l.map(m => +new Date(m.ts)))})).sort((a, b) => b.last - a.last);
-    out.innerHTML = combos.map(c => `<div class="crow" data-k="${esc(c.k)}">
-        <div style="min-width:0"><div class="cname">${esc(comboName(c.k))}</div><div class="note">${c.r.w} won · ${c.r.l} lost</div></div>
+    const combos = [...groupBy(L, m => comboKey(m.my))].map(([k, l]) => ({k, r: rec(l), last: Math.max(...l.map(m => +new Date(m.ts)))}));
+    savedCombos.forEach(c => { if (!combos.some(x => x.k === c.k)) combos.push({k: c.k, r: rec([]), last: c.at}); });
+    combos.sort((a, b) => b.last - a.last);
+    out.innerHTML = `<button class="btn" id="btnNewCombo" style="margin-bottom:10px">＋ New combo</button>` + combos.map(c => `<div class="crow" data-k="${esc(c.k)}">
+        <div style="min-width:0"><div class="cname">${esc(comboName(c.k))}</div><div class="note">${c.r.n ? `${c.r.w} won · ${c.r.l} lost` : 'No games yet'}</div></div>
         <div class="cpct ${rateCls(c.r.rate)}">${c.r.rate ?? '—'}${c.r.rate != null ? '%' : ''}</div><div class="chev">›</div></div>`).join('');
     out.querySelectorAll('.crow').forEach(el => el.onclick = () => { openCombo = el.dataset.k; renderStats(); window.scrollTo(0, 0); });
+    $('#btnNewCombo').onclick = () => newComboSheet();
     return;
   }
 
@@ -1090,6 +1097,27 @@ function renderStats(){
   out.querySelectorAll('.gl2').forEach(el => el.onclick = () => openMatch(el.dataset.id));
   wl.bind && wl.bind();
   $('#segWL').onclick = e => { const b = e.target.closest('button'); if (!b) return; wlRange = b.dataset.v; save('bi_wlRange', wlRange); hideTip(); renderStats(); };
+}
+let savedCombos = load('bi_combos', []); // combos added by hand: [{k, at}]
+const persistC = () => save('bi_combos', savedCombos);
+function newComboSheet(sel = [null, null, null]){
+  openSheet('New combo', '', `<div class="grid3" id="ncSlots">${sel.map((n, i) => slotHtml(n, i, 'nc')).join('')}</div>
+    <button class="btn primary mt" id="ncSave">Save combo</button>`);
+  $('#ncSlots').onclick = e => {
+    const x = e.target.closest('[data-x]'); if (x) { sel[+x.dataset.x] = null; newComboSheet(sel); return; }
+    const sl = e.target.closest('.slot'); if (!sl) return; const i = +sl.dataset.i;
+    openPicker(`Booster ${i+1}`, 'my', name => {
+      if (name && sel.some((n, j) => j !== i && n === name)) toast('Already in this combo'); else sel[i] = name;
+      newComboSheet(sel);
+    });
+  };
+  $('#ncSave').onclick = () => {
+    if (sel.filter(Boolean).length < 3) { toast('Pick all 3 boosters'); return; }
+    const k = comboKey(sel);
+    if (matches.some(m => comboKey(m.my) === k) || savedCombos.some(c => c.k === k)) { toast('You already have that combo'); closeSheet(); openCombo = k; renderStats(); return; }
+    savedCombos.push({k, at: Date.now()}); persistC(); sel.forEach(touchBooster);
+    closeSheet(); openCombo = null; renderStats(); window.scrollTo(0, 0); toast('Combo added ✨');
+  };
 }
 $('#segStatsTab').onclick = e => { const b = e.target.closest('button'); if (!b) return; statsTab = b.dataset.v; openCombo = null; renderStats(); };
 $('#fBots').onchange = e => { statsBots = e.target.checked; renderStats(); };
@@ -1228,6 +1256,7 @@ Return ONLY JSON: {"name":string|null,"rarity":"common"|"rare"|"epic"|"legendary
       if (name !== b.name) { // rename everywhere
         const old = b.name; matches.forEach(m => ['my','opp','myUsed'].forEach(k => { if (m[k]) m[k] = m[k].map(n => n===old ? name : n); })); persistM();
         F.my = F.my.map(n => n===old?name:n); F.opp = F.opp.map(n => n===old?name:n);
+        savedCombos = savedCombos.map(c => ({...c, k: comboKey(c.k.split(' + ').map(n => n===old ? name : n))})); persistC();
       }
       b.name = name; b.rarity = rar; b.desc = $('#ebDesc').value.trim();
     }
@@ -1301,7 +1330,7 @@ $('#btnExport').onclick = async () => {
   busy(true, 'Packing up your backup…');
   const images = {}; try { for (const [k, v] of await idb.all()) images[k] = await blobToDataURL(v); } catch(e) {}
   busy(false);
-  download(`booster-intel-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({version:2, boosters, matches, images}), 'application/json');
+  download(`booster-intel-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({version:2, boosters, matches, combos: savedCombos, images}), 'application/json');
 };
 $('#btnImport').onclick = () => $('#importInput').click();
 $('#importInput').onchange = async e => {
@@ -1309,6 +1338,7 @@ $('#importInput').onchange = async e => {
   try { const j = JSON.parse(await f.text()); if (!Array.isArray(j.matches) || !Array.isArray(j.boosters)) throw new Error('Not a Booster Intel backup');
     if (!confirm(`Replace what's here with ${j.matches.length} matches and ${j.boosters.length} boosters from the backup?`)) return;
     matches = j.matches; boosters = j.boosters; persistM(); persistB();
+    if (Array.isArray(j.combos)) { savedCombos = j.combos; persistC(); }
     if (j.images) for (const [k, d] of Object.entries(j.images)) { try { await setImg([k], await (await fetch(d)).blob()); } catch(e) {} }
     renderSettings(); toast('Restored ✨');
   } catch(err) { toast('⚠️ ' + esc(err.message)); }
@@ -1330,7 +1360,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
 loadImgs().then(() => { renderAvatars(); renderSlots(); renderHome(); });
-const APP_VERSION = 'v27';
+const APP_VERSION = 'v28';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
