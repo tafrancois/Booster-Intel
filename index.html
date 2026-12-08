@@ -229,7 +229,8 @@ details.more[open] summary:before{content:"− "}
 <section class="view active" id="v-home">
   <button class="btn primary" id="hLog" style="padding:22px;font-size:19px">✍️ Log a match</button>
   <button class="btn mt" id="hStats" style="padding:22px;font-size:19px">📊 See your stats</button>
-  <div class="lblrow" style="margin-top:28px"><span class="lbl2">Last 6 games</span><button class="linkbtn" id="hAll">see all</button></div>
+  <div id="homeCombo"></div>
+  <div class="lblrow" style="margin-top:24px"><span class="lbl2">Last 3 games</span><button class="linkbtn" id="hAll">see all</button></div>
   <div id="homeRecent"></div>
 </section>
 
@@ -1153,7 +1154,16 @@ $('#histOut').onclick = e => { const c = e.target.closest('.match'); if (c) open
 
 /* ===================== HOME ===================== */
 function renderHome(){
-  const last = matches.slice(-6).reverse();
+  // latest combo: the combo from your most recent game, with its success rate
+  const lm = matches[matches.length - 1];
+  if (lm && lm.my.length) {
+    const k = comboKey(lm.my), r = rec(matches.filter(m => comboKey(m.my) === k));
+    $('#homeCombo').innerHTML = `<div class="lblrow" style="margin-top:24px"><span class="lbl2">Latest combo</span></div>
+      <div class="crow" id="hComboRow"><div style="min-width:0"><div class="cname">${esc(comboName(k))}</div><div class="note">${r.w} won · ${r.l} lost</div></div>
+      <div class="cpct ${rateCls(r.rate)}">${r.rate ?? '—'}${r.rate != null ? '%' : ''}</div><div class="chev">›</div></div>`;
+    $('#hComboRow').onclick = () => { statsTab = 'combos'; openCombo = k; show('stats'); };
+  } else $('#homeCombo').innerHTML = '';
+  const last = matches.slice(-3).reverse();
   $('#homeRecent').innerHTML = last.length ? last.map(m => {
     const res = m.result==='win' ? '<span class="badge w">W</span>' : m.result==='loss' ? '<span class="badge l">L</span>' : '<span class="badge t">T</span>';
     const q = (m.quit==='opp' ? ' 😤' : m.quit==='me' ? ' 🏃' : '') + (m.notes ? ' 📝' : '');
@@ -1360,7 +1370,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
 loadImgs().then(() => { renderAvatars(); renderSlots(); renderHome(); });
-const APP_VERSION = 'v28';
+const APP_VERSION = 'v29';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
