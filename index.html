@@ -1025,6 +1025,7 @@ function renderStats(){
     const vs = [...groupBy(games.filter(m => m.opp.length && m.result !== 'tie'), m => comboKey(m.opp))].map(([k, l]) => ({k, r: rec(l)}));
     const most = vs.filter(x => x.r.w > x.r.l).sort((a, b) => b.r.rate - a.r.rate || b.r.w - a.r.w).slice(0, 5);
     const least = vs.filter(x => x.r.l > x.r.w).sort((a, b) => a.r.rate - b.r.rate || b.r.l - a.r.l).slice(0, 5);
+    const cg = wlChart(games); // same graph as Overall, just this combo's games
     const effRows = (list, cls) => list.length
       ? `<div class="card">${list.map(x => `<div class="srow"><span style="font-weight:700;line-height:1.3">${esc(comboName(x.k))}</span><span style="flex:0 0 auto"><b class="${cls}">${x.r.w}W · ${x.r.l}L</b></span></div>`).join('')}</div>`
       : `<div class="empty" style="padding:10px">Nothing yet</div>`;
@@ -1033,6 +1034,7 @@ function renderStats(){
         <div class="row mt" style="gap:8px;align-items:baseline"><span class="bignum good">${r.rate ?? '—'}${r.rate != null ? '%' : ''}</span><span class="note" style="font-size:15px">${r.w} won · ${r.l} lost${r.t ? ` · ${r.t} tied` : ''}</span></div>
         ${(oq || mq) ? `<div class="note mt6">${oq ? `😤 They quit ${oq}×` : ''}${oq && mq ? ' · ' : ''}${mq ? `🏃 You quit ${mq}×` : ''}</div>` : ''}
       </div>
+      <div class="mt">${cg.html}</div>
       <div class="lblrow"><span class="lbl2">💪 Most effective against</span></div>
       ${effRows(most, 'good')}
       <div class="lblrow"><span class="lbl2" style="color:var(--loss)">🥶 Least effective against</span></div>
@@ -1044,6 +1046,8 @@ function renderStats(){
       ${r.t ? `<div class="lblrow"><span class="lbl2" style="color:var(--muted)">Tied</span></div>${groupCards(games.filter(m => m.result === 'tie'), 't')}` : ''}`;
     $('#comboBack').onclick = () => { openCombo = null; renderStats(); window.scrollTo(0, 0); };
     out.querySelectorAll('.gl').forEach(el => el.onclick = () => openMatch(el.dataset.id));
+    cg.bind && cg.bind();
+    $('#segWL').onclick = e => { const b = e.target.closest('button'); if (!b) return; wlRange = b.dataset.v; save('bi_wlRange', wlRange); hideTip(); const y0 = window.scrollY; renderStats(); window.scrollTo(0, y0); };
     return;
   }
 
@@ -1326,7 +1330,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
 loadImgs().then(() => { renderAvatars(); renderSlots(); renderHome(); });
-const APP_VERSION = 'v26';
+const APP_VERSION = 'v27';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
