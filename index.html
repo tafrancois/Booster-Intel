@@ -949,34 +949,34 @@ function showTip(x, y, lines){
 }
 function hideTip(){ $('#vizTip').style.display = 'none'; }
 document.addEventListener('scroll', hideTip, {passive:true});
-// line graph: every game is its own point; a win is +1, a loss is −1 (no running total)
+// line graph: every game is its own point; a win is 1, a loss is 0, so the average is the win rate
 function wlChart(L){
   const now = new Date(), sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), day = (d, i) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
   const from = wlRange === 'day' ? sod(now) : wlRange === 'week' ? day(sod(now), -6) : wlRange === 'month' ? day(sod(now), -29) : new Date(0);
   const unit = {day: 'Today', week: 'Last 7 days', month: 'Last 30 days', all: 'All time'}[wlRange];
   const G = L.filter(m => m.result !== 'tie' && new Date(m.ts) >= from).sort((a, b) => new Date(a.ts) - new Date(b.ts));
   const tw = G.filter(m => m.result === 'win').length, tl = G.length - tw;
-  const avg = G.length ? (tw - tl) / G.length : 0, avgTxt = (avg > 0 ? '+' : avg < 0 ? '−' : '') + Math.abs(avg).toFixed(2);
+  const avg = G.length ? tw / G.length : 0, avgTxt = avg.toFixed(2);
   const seg = `<div class="seg small" id="segWL">${[['day','Day'],['week','Week'],['month','Month'],['all','All time']].map(([v, t]) => `<button data-v="${v}" class="${wlRange === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   const head = `<div class="ctitle">Wins & losses over time</div><div class="csub">${unit}: <b class="good">${tw} won</b> · <b style="color:var(--loss)">${tl} lost</b>${G.length ? ` · average <b style="color:#f5f1e6">${avgTxt}</b>` : ''}</div>`;
   if (!G.length) return {html: `<div class="card">${head}${seg}<div class="empty" style="padding:22px 8px 8px">No games in this range</div></div>`};
-  const P = G.map(m => ({v: m.result === 'win' ? 1 : -1, m}));
+  const P = G.map(m => ({v: m.result === 'win' ? 1 : 0, m}));
   const W = Math.max(260, Math.min(680, ($('#statsBody').clientWidth || 360) - 30)), H = 190, pl = 30, pr = 12, pt = 12, pb = 24;
-  const hi = 1, lo = -1;
+  const hi = 1, lo = 0;
   const x = i => P.length === 1 ? (pl + W - pr) / 2 : pl + i * (W - pl - pr) / (P.length - 1), y = v => pt + (hi - v) * (H - pt - pb) / (hi - lo);
   const sign = v => v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0';
   const line = P.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
   const r = P.length > 60 ? 2.5 : P.length > 25 ? 3.5 : 4.5;
   const dots = P.map((p, i) => `<circle class="wld" data-i="${i}" cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${r}" fill="${p.m.result === 'win' ? CH.win : CH.loss}" stroke="#181818" stroke-width="2"/>`).join('');
   const when = m => { const d = new Date(m.ts); return wlRange === 'day' ? d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}) : d.toLocaleDateString(undefined, {month:'short', day:'numeric'}); };
-  const grid = [1, 0, -1].map(v => `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${CH.grid}" ${v === 0 ? '' : 'stroke-dasharray="3 4"'}/><text x="${pl-7}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${CH.text}">${v === 0 ? '' : sign(v)}</text>`).join('');
+  const grid = [1, 0.5, 0].map(v => `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${CH.grid}" ${v === 0.5 ? '' : 'stroke-dasharray="3 4"'}/><text x="${pl-7}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="${CH.text}">${v === 0.5 ? '' : v}</text>`).join('');
   const html = `<div class="card">${head}${seg}
-    <div class="legend" style="margin:12px 0 4px"><span><i style="background:${CH.win};border-radius:50%"></i>Win = +1</span><span><i style="background:${CH.loss};border-radius:50%"></i>Loss = −1</span><span><i style="background:none;border-top:2px dashed #f5f1e6;border-radius:0;height:0;width:14px;vertical-align:3px"></i>Average</span></div>
+    <div class="legend" style="margin:12px 0 4px"><span><i style="background:${CH.win};border-radius:50%"></i>Win = 1</span><span><i style="background:${CH.loss};border-radius:50%"></i>Loss = 0</span><span><i style="background:none;border-top:2px dashed #f5f1e6;border-radius:0;height:0;width:14px;vertical-align:3px"></i>Average</span></div>
     <svg id="gWL" viewBox="0 0 ${W} ${H}" width="100%" style="display:block;touch-action:pan-y" role="img" aria-label="${unit}: ${tw} wins, ${tl} losses">${grid}
       <line id="gWLx" x1="0" x2="0" y1="${pt}" y2="${H-pb}" stroke="${CH.text}" opacity="0"/>
       <path d="${line}" fill="none" stroke="#d9cfae" stroke-opacity=".55" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
       <line x1="${pl}" x2="${W-pr}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}" stroke="#f5f1e6" stroke-width="2" stroke-dasharray="6 5"/>
-      <text x="${W-pr}" y="${(avg > 0.75 ? y(avg) + 16 : y(avg) - 7).toFixed(1)}" text-anchor="end" font-size="12" font-weight="800" fill="#f5f1e6" paint-order="stroke" stroke="#181818" stroke-width="4">avg ${avgTxt}</text>${dots}
+      <text x="${W-pr}" y="${(avg > 0.75 ? y(avg) + 16 : y(avg) - 7).toFixed(1)}" text-anchor="end" font-size="12" font-weight="800" fill="#f5f1e6" paint-order="stroke" stroke="#181818" stroke-width="4">avg ${avgTxt} (${Math.round(avg*100)}%)</text>${dots}
       <text x="${x(0)}" y="${H-5}" font-size="10.5" fill="${CH.text}" text-anchor="${P.length > 1 ? 'start' : 'middle'}">${esc(when(G[0]))}</text>
       ${P.length > 1 ? `<text x="${W-pr}" y="${H-5}" font-size="10.5" fill="${CH.text}" text-anchor="end">${esc(when(G[G.length-1]))}</text>` : ''}
     </svg></div>`;
@@ -989,7 +989,7 @@ function wlChart(L){
       el.querySelectorAll('.wld').forEach(d => d.setAttribute('r', +d.dataset.i === i ? r + 2 : r));
       const d = new Date(m.ts);
       showTip(rc.left + x(i) * rc.width / W, rc.top + y(p.v) * rc.height / H,
-        [`${m.result === 'win' ? 'Win (+1)' : 'Loss (−1)'} vs ${m.oppName || '?'}`, `${d.toLocaleDateString(undefined, {month:'short', day:'numeric'})}, ${d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}`]);
+        [`${m.result === 'win' ? 'Win (1)' : 'Loss (0)'} vs ${m.oppName || '?'}`, `${d.toLocaleDateString(undefined, {month:'short', day:'numeric'})}, ${d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}`]);
     };
     el.addEventListener('pointermove', move); el.addEventListener('pointerdown', move);
     el.addEventListener('pointerleave', () => { hideTip(); $('#gWLx').setAttribute('opacity', '0'); el.querySelectorAll('.wld').forEach(d => d.setAttribute('r', r)); });
@@ -1326,7 +1326,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
 loadImgs().then(() => { renderAvatars(); renderSlots(); renderHome(); });
-const APP_VERSION = 'v25';
+const APP_VERSION = 'v26';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
