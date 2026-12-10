@@ -99,6 +99,7 @@ textarea{min-height:64px;resize:vertical}
 .mu{border-left:2px solid var(--goldDim);padding-left:10px;margin:8px 0 2px}
 /* history */
 .match{cursor:pointer}
+.card.draft{border-color:#5a4a1c;border-style:dashed;padding:12px 14px;margin-bottom:8px}
 .av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;background:#2a2722;color:var(--gold2);font-weight:800;flex:0 0 auto;vertical-align:middle}
 .av img{width:100%;height:100%;object-fit:cover;display:block}
 .avbtn{background:none;border:0;padding:0;margin-right:9px;border-radius:50%;box-shadow:0 0 0 1.5px var(--goldDim);line-height:0;cursor:pointer}
@@ -115,6 +116,9 @@ textarea{min-height:64px;resize:vertical}
 .cropbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 16px calc(16px + env(safe-area-inset-bottom))}
 .crow{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:8px;cursor:pointer}
 .crow>div:first-child{flex:1}
+.crow.on{border-color:var(--gold)}
+.btn.qwin{border-color:#5a4a1c;color:var(--gold2);padding:14px}
+.btn.qloss{border-color:#1f3a5e;color:#8fbaf0;padding:14px}
 .cname{font-weight:800;font-size:15px;line-height:1.3;margin-bottom:3px}
 .cpct{font-size:20px;font-weight:900}
 .chev{color:var(--muted);font-size:22px;font-weight:300}
@@ -229,6 +233,7 @@ details.more[open] summary:before{content:"− "}
 <section class="view active" id="v-home">
   <button class="btn primary" id="hLog" style="padding:22px;font-size:19px">✍️ Log a match</button>
   <button class="btn mt" id="hStats" style="padding:22px;font-size:19px">📊 See your stats</button>
+  <div id="homeDrafts"></div>
   <div id="homeCombo"></div>
   <div class="lblrow" style="margin-top:24px"><span class="lbl2">Last 3 games</span><button class="linkbtn" id="hAll">see all</button></div>
   <div id="homeRecent"></div>
@@ -644,6 +649,27 @@ function segBind(id, key, after){
 }
 segBind('#segMode','mode'); segBind('#segQuit','quit', autoResult); segBind('#segRound','quitRound'); segBind('#segResult','result');
 
+/* ---------- drafts: the form saves itself so unfinished games are never lost ---------- */
+let drafts = load('bi_drafts', []), draftId = null;
+const draftWorthy = f => !f.editingId && (f.opp.some(Boolean) || f.oppName.trim() || cleanNum(f.oppNum) || f.oppTrophies !== '' || f.myScore !== '' || f.oppScore !== '' || f.quit !== 'none' || f.notes.trim() || (f.resultManual && f.result));
+function saveDraftNow(){
+  clearTimeout(saveDraftNow.t);
+  if (!draftWorthy(F)) { if (draftId && drafts.some(d => d.id === draftId)) { drafts = drafts.filter(d => d.id !== draftId); save('bi_drafts', drafts); } return; }
+  if (!draftId) draftId = uid();
+  drafts = [{id: draftId, at: Date.now(), F: JSON.parse(JSON.stringify(F))}, ...drafts.filter(d => d.id !== draftId)];
+  save('bi_drafts', drafts);
+}
+const saveDraft = () => { clearTimeout(saveDraftNow.t); saveDraftNow.t = setTimeout(saveDraftNow, 300); };
+function dropDraft(id){ drafts = drafts.filter(d => d.id !== id); save('bi_drafts', drafts); if (draftId === id) draftId = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraftNow(); });
+window.addEventListener('pagehide', saveDraftNow);
+$('#v-log').addEventListener('input', saveDraft); $('#v-log').addEventListener('change', saveDraft); $('#v-log').addEventListener('click', saveDraft);
+function freshForm(){ // new game: blank form, same combo as your last game
+  const mode = load('bi_lastMode', 'regular'), last = matches[matches.length - 1];
+  F = blankForm(); F.mode = mode; if (last) F.my = [...last.my, null, null, null].slice(0, 3);
+  draftId = null; shotURLs = []; $('#shotPreview').innerHTML = '';
+}
+
 const bindInput = (id, key, after) => $(id).addEventListener('input', e => { F[key] = e.target.value; after && after(); });
 bindInput('#fOppName','oppName', () => {
   // known player? fill in their number for you
@@ -674,6 +700,7 @@ function slotHtml(name, i, side){
   return `<div class="slot filled r-${r}" data-side="${side}" data-i="${i}"><button class="slotX" data-x="${i}" aria-label="Remove">✕</button>${bthumb(name, 'slotimg')}${esc(name)}${used}</div>`;
 }
 function renderSlots(){
+  saveDraft();
   $('#mySlots').innerHTML = F.my.map((n,i)=>slotHtml(n,i,'my')).join('');
   $('#oppSlots').innerHTML = F.opp.map((n,i)=>slotHtml(n,i,'opp')).join('');
 }
@@ -713,14 +740,14 @@ $('#btnSame').onclick = () => {
   const last = matches[matches.length-1]; if (!last) { toast('No saved games yet'); return; }
   F.my = [...last.my, null, null, null].slice(0,3); F.used = [true,true,true]; F.mode = last.mode; renderForm(); toast('⚡ Loaded your last combo');
 };
-$('#btnClear').onclick = () => { if (confirm('Clear the form?')) { const mode = F.mode; F = blankForm(); F.mode = mode; renderForm(); $('#shotPreview').innerHTML=''; } };
+$('#btnClear').onclick = () => { if (confirm('Clear the form?')) { if (draftId) dropDraft(draftId); const mode = F.mode; F = blankForm(); F.mode = mode; draftId = null; renderForm(); $('#shotPreview').innerHTML=''; } };
 $('#btnCancelEdit').onclick = () => { F = blankForm(); F.mode = load('bi_lastMode','regular'); renderForm(); show('home'); };
 
 $('#btnSave').onclick = () => {
   const my = F.my.filter(Boolean);
-  if (my.length === 0) { toast('Add at least one of your boosters'); return; }
+  if (my.length === 0) { toast('⚠️ Add your boosters first', 4000); $('#mySlots').scrollIntoView({behavior:'smooth', block:'center'}); return; }
   autoResult();
-  if (!F.result) { toast('Pick Win, Loss or Tie (or add both scores)'); return; }
+  if (!F.result) { toast('⚠️ Pick Win, Loss or Tie first', 4000); $('#segResult').scrollIntoView({behavior:'smooth', block:'center'}); return; }
   const myUsed = F.trackUsed ? F.my.filter((n,i)=>n && F.used[i]) : null;
   const m = {
     id: F.editingId || uid(), ts: F.ts ? new Date(F.ts).toISOString() : new Date().toISOString(),
@@ -738,6 +765,8 @@ $('#btnSave').onclick = () => {
   const mt = marginText(m);
   const quitTxt = m.quit==='opp' ? ' They rage quit 😤' : m.quit==='me' ? ' You bailed 🏃' : '';
   toast(`${icon} ${wasEdit?'Updated':'Saved'}!${quitTxt}${mt ? '<br><span style="font-weight:500">'+mt+'</span>' : ''}`, 4500);
+  if (draftId) dropDraft(draftId);
+  draftId = null;
   const keep = {mode:F.mode, my:[...F.my], trackUsed:F.trackUsed};
   F = blankForm(); F.mode = keep.mode;
   if (!wasEdit) { F.my = keep.my; F.trackUsed = keep.trackUsed; } // keep my combo for the next game
@@ -1005,7 +1034,7 @@ const marginPct = m => (m.myScore == null || m.oppScore == null || !m.myScore ||
   : m.myScore > m.oppScore ? Math.round((m.myScore - m.oppScore) / m.oppScore * 100) : -Math.round((m.oppScore - m.myScore) / m.myScore * 100);
 function gameLine(m){
   const how = m.quit === 'opp' ? 'they quit 😤' : m.quit === 'me' ? 'you quit 🏃' : (m.myScore != null && m.oppScore != null) ? `${m.myScore}–${m.oppScore}` : '';
-  return `<div class="gl" data-id="${m.id}"><span style="display:inline-flex;align-items:center;gap:8px">${av(oppImg(m.oppName, m.oppNum), 24, m.oppName)}<span>${esc(m.oppName || 'Unknown')}${m.oppNum ? ` <span class="note">#${esc(m.oppNum)}</span>` : ''}</span></span><span class="note">${how}</span></div>`;
+  return `<div class="gl" data-id="${m.id}"><span style="display:inline-flex;align-items:center;gap:8px">${m.oppName ? av(oppImg(m.oppName, m.oppNum), 24, m.oppName) : av(null, 24, m.quick ? '⚡' : '?')}<span>${m.oppName ? esc(m.oppName) : (m.quick ? 'Quick log' : 'Unknown')}${m.oppNum ? ` <span class="note">#${esc(m.oppNum)}</span>` : ''}</span></span><span class="note">${how}</span></div>`;
 }
 function groupCards(list, kind){
   if (!list.length) return `<div class="empty" style="padding:10px">None yet</div>`;
@@ -1035,6 +1064,7 @@ function renderStats(){
         <div class="row mt" style="gap:8px;align-items:baseline"><span class="bignum good">${r.rate ?? '—'}${r.rate != null ? '%' : ''}</span><span class="note" style="font-size:15px">${r.w} won · ${r.l} lost${r.t ? ` · ${r.t} tied` : ''}</span></div>
         ${(oq || mq) ? `<div class="note mt6">${oq ? `😤 They quit ${oq}×` : ''}${oq && mq ? ' · ' : ''}${mq ? `🏃 You quit ${mq}×` : ''}</div>` : ''}
       </div>
+      ${quickBtns('cQuick')}
       <div class="mt">${cg.html}</div>
       <div class="lblrow"><span class="lbl2">💪 Most effective against</span></div>
       ${effRows(most, 'good')}
@@ -1052,6 +1082,7 @@ function renderStats(){
     }
     out.querySelectorAll('.gl').forEach(el => el.onclick = () => openMatch(el.dataset.id));
     cg.bind && cg.bind();
+    $('#cQuick').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; quickLog(openCombo, b.dataset.r); const y0 = window.scrollY; renderStats(); window.scrollTo(0, y0); };
     $('#segWL').onclick = e => { const b = e.target.closest('button'); if (!b) return; wlRange = b.dataset.v; save('bi_wlRange', wlRange); hideTip(); const y0 = window.scrollY; renderStats(); window.scrollTo(0, y0); };
     return;
   }
@@ -1132,7 +1163,7 @@ function matchCard(m){
   return `<div class="card match" data-id="${m.id}">
     <div class="hd"><div>${badges}</div>${score}</div>
     <div class="chips">${m.my.map(b => chip(b, isUsed(m,b)?'':'benched')).join('')}</div>
-    <div class="vs" style="display:flex;align-items:center;gap:8px">VS ${av(oppImg(m.oppName, m.oppNum), 24, m.oppName)}${esc(m.oppName||'')}${m.oppNum?` <span style="color:var(--muted)">#${esc(m.oppNum)}</span>`:''}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
+    <div class="vs" style="display:flex;align-items:center;gap:8px">${m.quick && !m.oppName ? '⚡ QUICK LOG' : `VS ${av(oppImg(m.oppName, m.oppNum), 24, m.oppName)}${esc(m.oppName||'')}`}${m.oppNum?` <span style="color:var(--muted)">#${esc(m.oppNum)}</span>`:''}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
     <div class="chips">${m.opp.length ? m.opp.map(b=>chip(b)).join('') : '<span class="note">boosters not logged</span>'}</div>
     <div class="margin">${fmtDate(m.ts)}${marginText(m) ? ' · ' + marginText(m) : ''}</div>
     ${m.notes ? `<div class="note mt6">“${esc(m.notes)}”</div>` : ''}
@@ -1152,16 +1183,63 @@ function openMatch(id){
 }
 $('#histOut').onclick = e => { const c = e.target.closest('.match'); if (c) openMatch(c.dataset.id); };
 
+/* ===================== QUICK LOG ===================== */
+// one tap: save just the combo and whether you won or lost
+function quickLog(k, result){
+  const m = {id: uid(), ts: new Date().toISOString(), mode: load('bi_lastMode', 'regular'), bot: false, quick: true,
+    my: k.split(' + '), myUsed: null, opp: [], oppName: '', oppNum: '', oppTrophies: null, myTrophies: null,
+    myScore: null, oppScore: null, quit: 'none', quitRound: null, result, notes: ''};
+  matches.push(m); persistM(); m.my.forEach(touchBooster);
+  const r = rec(matches.filter(x => comboKey(x.my) === k));
+  toast(`${result === 'win' ? '🏆 Win' : '💙 Loss'} logged · ${comboName(k)} is now ${r.rate}%`, 3500);
+  return m;
+}
+const quickBtns = id => `<div class="grid2 mt6" id="${id}"><button class="btn qwin" data-r="win">🏆 Won</button><button class="btn qloss" data-r="loss">💙 Lost</button></div>`;
+// every combo you have: played ones (newest first) plus ones you added by hand
+function allCombos(){
+  const seen = new Map();
+  [...matches].reverse().forEach(m => { const k = comboKey(m.my); if (k && !seen.has(k)) seen.set(k, +new Date(m.ts)); });
+  savedCombos.forEach(c => { if (!seen.has(c.k)) seen.set(c.k, c.at); });
+  return [...seen].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+}
+function homeComboKey(){
+  const pick = load('bi_quickCombo', null), list = allCombos();
+  return (pick && list.includes(pick)) ? pick : list[0] || null;
+}
+function switchComboSheet(){
+  const cur = homeComboKey();
+  openSheet('Pick a combo', '', allCombos().map(k => { const r = rec(matches.filter(m => comboKey(m.my) === k));
+    return `<div class="crow ${k === cur ? 'on' : ''}" data-k="${esc(k)}"><div style="min-width:0"><div class="cname">${esc(comboName(k))}</div><div class="note">${r.n ? `${r.w} won · ${r.l} lost` : 'No games yet'}</div></div><div class="cpct ${rateCls(r.rate)}">${r.rate ?? '—'}${r.rate != null ? '%' : ''}</div></div>`; }).join('') +
+    `<button class="btn mt6" id="scNew">＋ New combo</button>`);
+  $$('#sheetBody .crow').forEach(el => el.onclick = () => { save('bi_quickCombo', el.dataset.k); closeSheet(); renderHome(); });
+  $('#scNew').onclick = () => newComboSheet();
+}
+
 /* ===================== HOME ===================== */
 function renderHome(){
+  // unfinished games
+  const ds = drafts.filter(d => d.id !== draftId || currentView !== 'log');
+  $('#homeDrafts').innerHTML = ds.length ? `<div class="lblrow" style="margin-top:24px"><span class="lbl2">📝 Unfinished games</span><span class="note">${ds.length}</span></div>` + ds.map(d => {
+    const f = d.F, bits = [f.oppName ? 'vs ' + esc(f.oppName) + (cleanNum(f.oppNum) ? ` <span class="note">#${esc(cleanNum(f.oppNum))}</span>` : '') : 'No opponent yet'];
+    const sc = (f.myScore !== '' || f.oppScore !== '') ? `${esc(f.myScore || '?')}–${esc(f.oppScore || '?')}` : '';
+    const when = new Date(d.at), today = new Date().toDateString() === when.toDateString();
+    return `<div class="card draft" data-id="${d.id}"><div class="row" style="gap:10px;align-items:center">
+      <div style="min-width:0"><b>${bits[0]}</b>${sc ? ` <span class="note">· ${sc}</span>` : ''}<div class="note">${f.my.some(Boolean) ? esc(comboName(comboKey(f.my))) + ' · ' : ''}${today ? 'today' : when.toLocaleDateString(undefined, {month:'short', day:'numeric'})} ${when.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}</div></div>
+      <button class="btn sm primary" data-act="go" style="flex:0 0 auto">Continue</button><button class="btn sm ghost" data-act="del" style="flex:0 0 auto" aria-label="Discard">✕</button></div></div>`;
+  }).join('') : '';
   // latest combo: the combo from your most recent game, with its success rate
-  const lm = matches[matches.length - 1];
-  if (lm && lm.my.length) {
-    const k = comboKey(lm.my), r = rec(matches.filter(m => comboKey(m.my) === k));
-    $('#homeCombo').innerHTML = `<div class="lblrow" style="margin-top:24px"><span class="lbl2">Latest combo</span></div>
-      <div class="crow" id="hComboRow"><div style="min-width:0"><div class="cname">${esc(comboName(k))}</div><div class="note">${r.w} won · ${r.l} lost</div></div>
-      <div class="cpct ${rateCls(r.rate)}">${r.rate ?? '—'}${r.rate != null ? '%' : ''}</div><div class="chev">›</div></div>`;
+  const k = homeComboKey();
+  if (k) {
+    const r = rec(matches.filter(m => comboKey(m.my) === k));
+    $('#homeCombo').innerHTML = `<div class="lblrow" style="margin-top:24px"><span class="lbl2">Quick log</span><button class="linkbtn" id="hSwitch">switch combo</button></div>
+      <div class="card" style="padding:12px">
+        <div class="crow" id="hComboRow" style="border:0;padding:2px 2px 8px;margin:0;background:none"><div style="min-width:0"><div class="cname">${esc(comboName(k))}</div><div class="note">${r.n ? `${r.w} won · ${r.l} lost` : 'No games yet'}</div></div>
+        <div class="cpct ${rateCls(r.rate)}">${r.rate ?? '—'}${r.rate != null ? '%' : ''}</div><div class="chev">›</div></div>
+        ${quickBtns('hQuick')}
+      </div>`;
     $('#hComboRow').onclick = () => { statsTab = 'combos'; openCombo = k; show('stats'); };
+    $('#hSwitch').onclick = switchComboSheet;
+    $('#hQuick').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; quickLog(k, b.dataset.r); renderHome(); };
   } else $('#homeCombo').innerHTML = '';
   const last = matches.slice(-3).reverse();
   $('#homeRecent').innerHTML = last.length ? last.map(m => {
@@ -1169,13 +1247,19 @@ function renderHome(){
     const q = (m.quit==='opp' ? ' 😤' : m.quit==='me' ? ' 🏃' : '') + (m.notes ? ' 📝' : '');
     const score = (m.myScore!=null || m.oppScore!=null) ? `${m.myScore ?? '?'}–${m.oppScore ?? '?'}` : '';
     return `<div class="card match mini" data-id="${m.id}"><div class="row" style="gap:10px"><div style="flex:0 0 auto">${res}</div>
-      <div style="flex:0 0 auto">${av(oppImg(m.oppName, m.oppNum), 30, m.oppName)}</div>
-      <div style="min-width:0"><b>vs ${esc(m.oppName || '?')}</b>${m.oppNum?` <span class="note">#${esc(m.oppNum)}</span>`:''}${q}</div>
+      <div style="flex:0 0 auto">${m.oppName ? av(oppImg(m.oppName, m.oppNum), 30, m.oppName) : av(null, 30, '⚡')}</div>
+      <div style="min-width:0"><b>${m.oppName ? 'vs ' + esc(m.oppName) : 'Quick log'}</b>${m.oppNum?` <span class="note">#${esc(m.oppNum)}</span>`:''}${q}</div>
       <div style="flex:0 0 auto;text-align:right;font-weight:800">${score}</div></div></div>`;
   }).join('') : `<div class="empty">No games yet. Tap Log a match to add your first one 💛</div>`;
 }
+$('#homeDrafts').onclick = e => {
+  const card = e.target.closest('.draft'); if (!card) return; const d = drafts.find(x => x.id === card.dataset.id); if (!d) return;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'del') { if (confirm('Throw away this unfinished game?')) { dropDraft(d.id); renderHome(); } return; }
+  saveDraftNow(); F = Object.assign(blankForm(), d.F); draftId = d.id; shotURLs = []; $('#shotPreview').innerHTML = ''; renderForm(); show('log');
+};
 $('#homeRecent').onclick = e => { const c = e.target.closest('.match'); if (c) openMatch(c.dataset.id); };
-$('#hLog').onclick = () => show('log');
+$('#hLog').onclick = () => { saveDraftNow(); freshForm(); renderForm(); show('log'); };
 $('#hStats').onclick = () => show('stats');
 $('#hAll').onclick = () => show('hist');
 function editMatch(m){
@@ -1370,7 +1454,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
 loadImgs().then(() => { renderAvatars(); renderSlots(); renderHome(); });
-const APP_VERSION = 'v29';
+const APP_VERSION = 'v31';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
