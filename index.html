@@ -754,7 +754,8 @@ $('#btnSave').onclick = () => {
     mode: F.mode, bot: !!F.bot, my, myUsed, opp: F.opp.filter(Boolean),
     oppName: F.oppName.trim(), oppNum: cleanNum(F.oppNum), oppTrophies: num(F.oppTrophies), myTrophies: num(F.myTrophies),
     myScore: num(F.myScore), oppScore: num(F.oppScore), quit: F.quit, quitRound: F.quit==='none' ? null : F.quitRound,
-    result: F.result, notes: F.notes.trim()
+    result: F.result, notes: F.notes.trim(),
+    quick: F.editingId ? !!(matches.find(x => x.id === F.editingId)?.quick) && !F.oppName.trim() : false
   };
   if (F.editingId) { const i = matches.findIndex(x => x.id === F.editingId); if (i>=0) matches[i] = m; else matches.push(m); }
   else matches.push(m);
@@ -861,6 +862,7 @@ HOW EACH SCREEN WORKS IN THIS GAME:
 2. Game board: ME = the avatar and score on the LEFT; OPPONENT = the avatar and score on the RIGHT. The opponent's unplayed boosters are face-down cards across the TOP; my boosters are the cards at the BOTTOM (they show art only, no names, so leave myBoosters empty unless a name is printed).
    - Opponent tooltip: a dark box like "COCO#75658" with a trophy count under it. The part BEFORE "#" is oppName, the digits AFTER "#" are oppNum (keep every digit, it can be 4 or 5 digits), the number by the trophy is oppTrophies.
    - The scores on the board (often 0 and 0) are NOT final scores. Never use board scores for myScore/oppScore.
+   - RAGE QUIT SIGN: a red Wi-Fi / disconnected symbol drawn over the OPPONENT's avatar on the RIGHT means the opponent left the game (rage quit). Set rageQuit:"opp" and, unless a results screen says otherwise, result:"win". If the red Wi-Fi symbol is over MY avatar on the LEFT, set rageQuit:"me" and result:"loss".
 
 3. Booster tooltip: a dark box near the TOP with a big colored TITLE and white description text under it. This is a booster the OPPONENT played. title = booster name (write it in normal capitalization, e.g. "Holiday Gift Game"); description = the white text WORD FOR WORD. The TITLE COLOR is the rarity: purple/magenta/pink = "epic", gold/yellow/orange = "rare", white/gray/silver = "common", rainbow/multicolor = "legendary". Add it to boosterInfo with whose:"opp" AND list its name in oppBoosters.
    If a booster popup is clearly about one of MY bottom cards, use whose:"me" instead.
@@ -1164,7 +1166,7 @@ function matchCard(m){
     <div class="hd"><div>${badges}</div>${score}</div>
     <div class="chips">${m.my.map(b => chip(b, isUsed(m,b)?'':'benched')).join('')}</div>
     <div class="vs" style="display:flex;align-items:center;gap:8px">${m.quick && !m.oppName ? '⚡ QUICK LOG' : `VS ${av(oppImg(m.oppName, m.oppNum), 24, m.oppName)}${esc(m.oppName||'')}`}${m.oppNum?` <span style="color:var(--muted)">#${esc(m.oppNum)}</span>`:''}${m.oppTrophies!=null?` · 🏆 ${m.oppTrophies}`:''}</div>
-    <div class="chips">${m.opp.length ? m.opp.map(b=>chip(b)).join('') : '<span class="note">boosters not logged</span>'}</div>
+    ${m.quick && !m.opp.length ? '' : `<div class="chips">${m.opp.length ? m.opp.map(b=>chip(b)).join('') : '<span class="note">boosters not logged</span>'}</div>`}
     <div class="margin">${fmtDate(m.ts)}${marginText(m) ? ' · ' + marginText(m) : ''}</div>
     ${m.notes ? `<div class="note mt6">“${esc(m.notes)}”</div>` : ''}
   </div>`;
@@ -1177,7 +1179,20 @@ function renderHistory(){
 $('#histSearch').oninput = renderHistory;
 function openMatch(id){
   const m = matches.find(x => x.id === id); if (!m) return;
-  openSheet('Match', '', `${matchCard(m)}<div class="grid2"><button class="btn primary" id="mEdit">✏️ Edit</button><button class="btn danger" id="mDel">🗑 Delete</button></div>`);
+  const loc = d => { d = new Date(d); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  openSheet('Match', '', `${matchCard(m)}
+    <div class="card" style="padding:12px">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><span class="lbl" style="margin:0">🕒 When</span><button class="linkbtn" id="mYest">Yesterday</button></div>
+      <input type="datetime-local" id="mTs" value="${loc(m.ts)}" style="min-width:0"><button class="btn primary mt6" id="mTsSave">Save time</button>
+    </div>
+    <div class="grid2"><button class="btn primary" id="mEdit">✏️ Edit</button><button class="btn danger" id="mDel">🗑 Delete</button></div>`);
+  $('#mYest').onclick = () => { const d = new Date(m.ts); const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(d.getHours(), d.getMinutes(), 0, 0); $('#mTs').value = loc(y); };
+  $('#mTsSave').onclick = () => {
+    const v = $('#mTs').value; if (!v) { toast('Pick a date and time'); return; }
+    m.ts = new Date(v).toISOString(); matches.sort((a, b) => new Date(a.ts) - new Date(b.ts)); persistM(); closeSheet();
+    if (currentView === 'hist') renderHistory(); else if (currentView === 'stats') renderStats(); else renderHome();
+    toast(`🕒 Moved to ${fmtDate(m.ts)}`);
+  };
   $('#mEdit').onclick = () => { closeSheet(); editMatch(m); };
   $('#mDel').onclick = () => { if (!confirm('Delete this match?')) return; matches = matches.filter(x => x.id !== m.id); persistM(); closeSheet(); if (currentView==='hist') renderHistory(); else if (currentView==='stats') renderStats(); else renderHome(); toast('Deleted'); };
 }
@@ -1454,7 +1469,7 @@ $('#btnWipe').onclick = () => { if (confirm('Delete ALL matches? Your booster li
 /* ===================== BOOT ===================== */
 renderForm(); renderHome();
 loadImgs().then(() => { renderAvatars(); renderSlots(); renderHome(); });
-const APP_VERSION = 'v31';
+const APP_VERSION = 'v32';
 $('#ver').textContent = APP_VERSION;
 if (load('bi_ver', null) !== APP_VERSION) { if (load('bi_ver', null)) setTimeout(() => toast(`✨ Updated to ${APP_VERSION}`), 400); save('bi_ver', APP_VERSION); }
 if ('serviceWorker' in navigator) {
